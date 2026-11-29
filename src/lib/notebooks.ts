@@ -1,3 +1,4 @@
+import { byCreationOrder } from "./collection-order";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createNotebookMutation,
@@ -6,7 +7,11 @@ import {
 } from "../api/generated/@tanstack/react-query.gen";
 
 export function useNotebooks() {
-  return useQuery({ ...listNotebooksOptions(), meta: { handledByRoute: true } });
+  return useQuery({
+    ...listNotebooksOptions(),
+    select: (notebooks) => notebooks.toSorted(byCreationOrder),
+    meta: { handledByRoute: true },
+  });
 }
 
 export function useCreateNotebook() {

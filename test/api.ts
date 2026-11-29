@@ -6,20 +6,25 @@ import type {
   Note,
   Notebook,
   Problem,
+  Project,
   Task,
   ValidationProblem,
 } from "../src/api/generated";
-import { periodEnd, periodStart } from "../src/lib/partial-date";
+import { INBOX_ID } from "../src/lib/projects";
+import { currentMinute, periodEnd, periodStart } from "../src/lib/partial-date";
 
 // Like the API, reject any request without Contract-Version before every other handler.
 const requireContractVersion = http.all("/api/*", ({ request }) =>
   request.headers.has("contract-version") ? undefined : contractVersionProblem("0.0.0"),
 );
 
+export const inbox: Project = { ...aProject("1", "Inbox"), id: INBOX_ID };
+
 export const api = setupServer(
   requireContractVersion,
   http.get("/api/tasks", () => HttpResponse.json([] satisfies Task[])),
   http.get("/api/notes", () => HttpResponse.json([] satisfies Note[])),
+  http.get("/api/projects", () => HttpResponse.json([inbox])),
   http.get("/api/notebooks", () => HttpResponse.json([] satisfies Notebook[])),
 );
 const useHandlers = api.use.bind(api);
@@ -73,6 +78,8 @@ export function aTask(overrides: Partial<Task>): Task {
   return {
     id: "0193b3a0-0000-7000-8000-000000000101",
     parent_id: null,
+    project_id: INBOX_ID,
+    date: null,
     title: "Read the journal",
     description: null,
     status: "todo",
@@ -83,6 +90,10 @@ export function aTask(overrides: Partial<Task>): Task {
   };
 }
 
+export function aTodayTask(overrides: Partial<Task>): Task {
+  return aTask({ date: currentMinute().slice(0, 10), ...overrides });
+}
+
 export function aNotebook(id: string, name: string): Notebook {
   return {
     id: `0193b3a0-0000-7000-8000-${id.padStart(12, "0")}`,
@@ -90,6 +101,10 @@ export function aNotebook(id: string, name: string): Notebook {
     created_at: "2026-11-23T10:00:00Z",
     updated_at: "2026-11-23T10:00:00Z",
   };
+}
+
+export function aProject(id: string, name: string): Project {
+  return aNotebook(id, name);
 }
 
 export function aNote(id: string, date: string, content = `Note ${id}`, notebookId = "1"): Note {
@@ -146,4 +161,32 @@ export function notesPage(request: Request, notes: Note[], pageSize = 50) {
   ].filter(Boolean);
   const headers: HeadersInit = links.length > 0 ? { Link: links.join(", ") } : {};
   return HttpResponse.json(matching.slice(start, end), { headers });
+}
+
+export function tasksViewResponse(request: Request, projects: Project[], tasks: Task[]) {
+  const query = new URL(request.url).searchParams;
+  const project = query.get("project");
+  const from = query.get("from");
+  const to = query.get("to");
+  const statuses = query.getAll("status");
+  if (project && !projects.some(({ id }) => id === project))
+    return problem(404, "The Project was deleted.");
+  const included = new Set(
+    tasks
+      .filter(
+        (task) =>
+          task.parent_id === null &&
+          (!project || task.project_id === project) &&
+          (!from || (task.date !== null && periodEnd(task.date) >= periodStart(from))) &&
+          (!to || (task.date !== null && periodStart(task.date) <= periodEnd(to))) &&
+          (!statuses.length || statuses.includes(task.status)),
+      )
+      .map(({ id }) => id),
+  );
+  for (let depth = 1; depth < 4; depth++) {
+    for (const task of tasks) {
+      if (task.parent_id && included.has(task.parent_id)) included.add(task.id);
+    }
+  }
+  return HttpResponse.json(tasks.filter(({ id }) => included.has(id)).toReversed());
 }

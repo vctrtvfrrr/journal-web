@@ -32,10 +32,11 @@ async function openDevices() {
   return within(await screen.findByRole("dialog", { name: "Connected devices" }));
 }
 
-test("lists every device with when it was last used", async () => {
+test("lists devices in login order with when each was last used", async () => {
   const dialog = await openDevices();
 
   const row = (await dialog.findByText(phone.name)).closest("li")!;
+  expect(dialog.getAllByRole("listitem")[0]).toBe(row);
   expect(
     within(row)
       .getByText(/^last used /)

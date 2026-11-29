@@ -7,6 +7,7 @@ import {
   listDevicesQueryKey,
   revokeDeviceMutation,
 } from "../api/generated/@tanstack/react-query.gen";
+import { byCreationOrder } from "../lib/collection-order";
 import { describeError, isProblem } from "../lib/problem";
 import { ErrorText } from "./field";
 import { Button } from "./ui/button";
@@ -85,7 +86,11 @@ function DeviceRow({ device }: { device: ListedDevice }) {
 
 export function ConnectedDevices() {
   const [open, setOpen] = useState(false);
-  const devices = useQuery({ ...listDevicesOptions(), enabled: open });
+  const devices = useQuery({
+    ...listDevicesOptions(),
+    enabled: open,
+    select: (devices) => devices.toSorted(byCreationOrder),
+  });
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

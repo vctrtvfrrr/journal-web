@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Notebook } from "../api/generated";
 import {
-  archiveNotebookMutation,
+  deleteNotebookMutation,
   listNotebooksQueryKey,
   updateNotebookMutation,
 } from "../api/generated/@tanstack/react-query.gen";
@@ -58,7 +58,7 @@ function NotebookDelete({
 }) {
   const queryClient = useQueryClient();
   const remove = useMutation({
-    ...archiveNotebookMutation(),
+    ...deleteNotebookMutation(),
     meta: { showsOwnError: true },
     onSuccess: () => {
       onDeleted();
