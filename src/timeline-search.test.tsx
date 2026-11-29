@@ -2,8 +2,8 @@ import { beforeEach, expect, test } from "bun:test";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import type { Note, Task } from "./api/generated";
-import { aNote, aNotebook, api, device, notesPage, problem } from "../test/api";
+import type { Note } from "./api/generated";
+import { aNote, aTodayTask, aNotebook, api, device, notesPage, problem } from "../test/api";
 import { renderAppAt } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
 
@@ -240,16 +240,7 @@ test("keeps the filters across a note dialog, the back button, a reload and a no
 
 test("keeps the filters across a task dialog", async () => {
   serveNotes([aNote("1", "2025-03-02", "Painted the quarto")]);
-  const task = {
-    id: "0193b3a0-0000-7000-8000-000000000101",
-    parent_id: null,
-    title: "Pay rent",
-    description: null,
-    status: "todo",
-    priority: 3,
-    created_at: "2026-11-23T10:00:00Z",
-    updated_at: "2026-11-23T10:00:00Z",
-  } satisfies Task;
+  const task = aTodayTask({ title: "Pay rent" });
   api.use(
     http.get("/api/tasks", () => HttpResponse.json([task])),
     http.get("/api/tasks/:id", () => HttpResponse.json(task)),

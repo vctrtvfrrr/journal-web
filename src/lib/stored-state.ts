@@ -2,6 +2,7 @@ import { useState } from "react";
 
 type StoredKey =
   | "journal-notebook"
+  | "journal-project"
   | "journal-home-view"
   | `journal-layout:${string}`
   | `journal-collapsed:${string}`;

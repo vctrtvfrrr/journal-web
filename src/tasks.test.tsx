@@ -3,18 +3,18 @@ import { type BoundFunctions, screen, waitFor, within, type queries } from "@tes
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { Task, TaskChanges, TaskInput } from "./api/generated";
-import { aTask, api, device, problem, validationProblem } from "../test/api";
+import { aTodayTask, api, device, inbox, problem, validationProblem } from "../test/api";
 import { renderAppAt } from "../test/render";
 
-const urgent = aTask({
+const urgent = aTodayTask({
   id: "0193b3a0-0000-7000-8000-000000000102",
   title: "Pay rent",
   description: "Transfer before the 5th",
   priority: 1,
   status: "doing",
 });
-const reading = aTask({ id: "0193b3a0-0000-7000-8000-000000000103", title: "Read a chapter" });
-const finished = aTask({
+const reading = aTodayTask({ id: "0193b3a0-0000-7000-8000-000000000103", title: "Read a chapter" });
+const finished = aTodayTask({
   id: "0193b3a0-0000-7000-8000-000000000104",
   title: "Buy milk",
   status: "done",
@@ -29,12 +29,12 @@ beforeEach(() => {
   api.use(http.get("/api/devices/current", () => HttpResponse.json(device)));
 });
 
-async function pendingListFound(title: string) {
-  return within(await screen.findByRole("list", { name: "Pending tasks" })).findByText(title);
+async function taskInList(title: string) {
+  return within(await screen.findByRole("list", { name: "Tasks" })).findByText(title);
 }
 
-function pendingList() {
-  return within(screen.getByRole("list", { name: "Pending tasks" }));
+function taskList() {
+  return within(screen.getByRole("list", { name: "Tasks" }));
 }
 
 function rowTitles(list: BoundFunctions<typeof queries>) {
@@ -43,27 +43,23 @@ function rowTitles(list: BoundFunctions<typeof queries>) {
     .map((row: HTMLElement) => within(row).getAllByRole("button")[0]?.textContent);
 }
 
-test("lists pending tasks with priority, status and description, and hides completed ones", async () => {
+test("lists tasks with priority, status and description, including completed ones", async () => {
   serveTasks([urgent, reading, finished]);
   renderAppAt("/");
 
-  await screen.findByRole("list", { name: "Pending tasks" });
-  const rows = pendingList().getAllByRole("listitem");
-  expect(rows).toHaveLength(2);
+  await screen.findByRole("list", { name: "Tasks" });
+  const rows = taskList().getAllByRole("listitem");
+  expect(rows).toHaveLength(3);
   const rent = within(rows[0]!);
   expect(rent.getByText("P1")).toBeDefined();
   expect(
     rent.getByRole("button", { name: "Pay rent", description: "Transfer before the 5th" }),
   ).toBeDefined();
-  expect(within(rows[1]!).getByRole("button", { name: "Read a chapter" })).toBeDefined();
+  expect(within(rows[2]!).getByRole("button", { name: "Read a chapter" })).toBeDefined();
   expect(rent.getByRole("checkbox", { name: "Pay rent: doing" }).getAttribute("aria-checked")).toBe(
     "mixed",
   );
-  expect(screen.queryByText("Buy milk")).toBeNull();
-
-  await userEvent.click(screen.getByRole("button", { name: /completed$/ }));
-  const completed = within(screen.getByRole("list", { name: "Completed tasks" }));
-  expect(completed.getByRole("checkbox", { name: "Buy milk: done" })).toBeDefined();
+  expect(within(rows[1]!).getByRole("checkbox", { name: "Buy milk: done" })).toBeDefined();
 });
 
 test("shows the priority of a task when its dot is clicked", async () => {
@@ -75,18 +71,18 @@ test("shows the priority of a task when its dot is clicked", async () => {
   expect(within(await screen.findByRole("dialog")).getByText("P1")).toBeDefined();
 });
 
-test("lists tasks in progress first within each priority, keeping the API order otherwise", async () => {
+test("uses ID as the final tie breaker regardless of status", async () => {
   serveTasks([
-    aTask({ id: "0193b3a0-0000-7000-8000-000000000111", title: "Call the bank", priority: 1 }),
-    aTask({
+    aTodayTask({ id: "0193b3a0-0000-7000-8000-000000000111", title: "Call the bank", priority: 1 }),
+    aTodayTask({
       id: "0193b3a0-0000-7000-8000-000000000112",
       title: "File taxes",
       priority: 1,
       status: "doing",
     }),
-    aTask({ id: "0193b3a0-0000-7000-8000-000000000113", title: "Water plants" }),
-    aTask({ id: "0193b3a0-0000-7000-8000-000000000114", title: "Clean desk" }),
-    aTask({
+    aTodayTask({ id: "0193b3a0-0000-7000-8000-000000000113", title: "Water plants" }),
+    aTodayTask({ id: "0193b3a0-0000-7000-8000-000000000114", title: "Clean desk" }),
+    aTodayTask({
       id: "0193b3a0-0000-7000-8000-000000000115",
       title: "Write notes",
       status: "doing",
@@ -94,32 +90,32 @@ test("lists tasks in progress first within each priority, keeping the API order 
   ]);
   renderAppAt("/");
 
-  await screen.findByRole("list", { name: "Pending tasks" });
-  expect(rowTitles(pendingList())).toEqual([
-    "File taxes",
+  await screen.findByRole("list", { name: "Tasks" });
+  expect(rowTitles(taskList())).toEqual([
     "Call the bank",
-    "Write notes",
+    "File taxes",
     "Water plants",
     "Clean desk",
+    "Write notes",
   ]);
 });
 
-test("lists completed tasks by most recently updated first", async () => {
+test("orders completed tasks by priority in Today", async () => {
   serveTasks([
-    aTask({
+    aTodayTask({
       id: "0193b3a0-0000-7000-8000-000000000121",
       title: "Renew passport",
       status: "done",
       priority: 1,
       updated_at: "2026-11-20T09:00:00Z",
     }),
-    aTask({
+    aTodayTask({
       id: "0193b3a0-0000-7000-8000-000000000122",
       title: "Return books",
       status: "done",
       updated_at: "2026-11-23T18:30:00.5Z",
     }),
-    aTask({
+    aTodayTask({
       id: "0193b3a0-0000-7000-8000-000000000123",
       title: "Fix the bike",
       status: "done",
@@ -129,15 +125,14 @@ test("lists completed tasks by most recently updated first", async () => {
   ]);
   renderAppAt("/");
 
-  await userEvent.click(await screen.findByRole("button", { name: /completed$/ }));
-  const completed = within(screen.getByRole("list", { name: "Completed tasks" }));
-  expect(rowTitles(completed)).toEqual(["Return books", "Fix the bike", "Renew passport"]);
+  await screen.findByRole("list", { name: "Tasks" });
+  expect(rowTitles(taskList())).toEqual(["Renew passport", "Return books", "Fix the bike"]);
 });
 
 test("says when there are no tasks yet", async () => {
   renderAppAt("/");
 
-  expect(await screen.findByText("No pending tasks.")).toBeDefined();
+  expect(await screen.findByText("No tasks in this view.")).toBeDefined();
   expect(screen.getByLabelText("Task title")).toBeDefined();
 });
 
@@ -168,7 +163,7 @@ test("creates a task from the trimmed title and clears the field", async () => {
     http.post("/api/tasks", async ({ request }) => {
       const body = (await request.json()) as TaskInput;
       created.push(body);
-      tasks = [aTask({ title: body.title })];
+      tasks = [aTodayTask({ title: body.title })];
       return HttpResponse.json(tasks[0], { status: 201 });
     }),
   );
@@ -177,8 +172,10 @@ test("creates a task from the trimmed title and clears the field", async () => {
   const input = (await screen.findByLabelText("Task title")) as HTMLInputElement;
   await userEvent.type(input, "  Read the journal  {Enter}");
 
-  expect(await pendingListFound("Read the journal")).toBeDefined();
-  expect(created).toEqual([{ title: "Read the journal" }]);
+  expect(await taskInList("Read the journal")).toBeDefined();
+  expect(created).toEqual([
+    { title: "Read the journal", project_id: inbox.id, date: aTodayTask({}).date },
+  ]);
   await waitFor(() => expect(input.value).toBe(""));
 });
 
@@ -216,21 +213,19 @@ test("cycles the status from todo to doing to done before the API answers", asyn
   renderAppAt("/");
 
   await userEvent.click(await screen.findByRole("checkbox", { name: "Read a chapter: todo" }));
-  expect(pendingList().getByRole("checkbox", { name: "Read a chapter: doing" })).toBeDefined();
-  await userEvent.click(pendingList().getByRole("checkbox", { name: "Read a chapter: doing" }));
-  expect(screen.queryByRole("list", { name: "Pending tasks" })).toBeNull();
+  expect(taskList().getByRole("checkbox", { name: "Read a chapter: doing" })).toBeDefined();
+  await userEvent.click(taskList().getByRole("checkbox", { name: "Read a chapter: doing" }));
+  expect(taskList().getByRole("checkbox", { name: "Read a chapter: done" })).toBeDefined();
 
   answer();
   await waitFor(() => expect(patches).toEqual([{ status: "doing" }, { status: "done" }]));
-  await userEvent.click(screen.getByRole("button", { name: /completed$/ }));
-  const completed = within(screen.getByRole("list", { name: "Completed tasks" }));
-  await userEvent.click(completed.getByRole("checkbox", { name: "Read a chapter: done" }));
-  expect(await pendingListFound("Read a chapter")).toBeDefined();
+  await userEvent.click(taskList().getByRole("checkbox", { name: "Read a chapter: done" }));
+  expect(await taskInList("Read a chapter")).toBeDefined();
   await waitFor(() => expect(patches.at(-1)).toEqual({ status: "todo" }));
 });
 
-test("puts a task completed just now at the top of the completed list before the API answers", async () => {
-  const writing = aTask({
+test("keeps a completed task in priority order while the API answers", async () => {
+  const writing = aTodayTask({
     id: "0193b3a0-0000-7000-8000-000000000131",
     title: "Write a letter",
     status: "doing",
@@ -241,10 +236,8 @@ test("puts a task completed just now at the top of the completed list before the
   renderAppAt("/");
 
   await userEvent.click(await screen.findByRole("checkbox", { name: "Write a letter: doing" }));
-  await userEvent.click(screen.getByRole("button", { name: /completed$/ }));
-
-  const completed = within(screen.getByRole("list", { name: "Completed tasks" }));
-  expect(rowTitles(completed)).toEqual(["Write a letter", "Buy milk"]);
+  expect(taskList().getByRole("checkbox", { name: "Write a letter: done" })).toBeDefined();
+  expect(rowTitles(taskList())).toEqual(["Buy milk", "Write a letter"]);
 });
 
 test("restores the status and warns when the API refuses the change", async () => {
@@ -255,7 +248,7 @@ test("restores the status and warns when the API refuses the change", async () =
   await userEvent.click(await screen.findByRole("checkbox", { name: "Read a chapter: todo" }));
 
   expect(await screen.findByText("Couldn't update task.")).toBeDefined();
-  expect(pendingList().getByRole("checkbox", { name: "Read a chapter: todo" })).toBeDefined();
+  expect(taskList().getByRole("checkbox", { name: "Read a chapter: todo" })).toBeDefined();
 });
 
 function serveEditableTasks(initial: Task[]) {
@@ -294,7 +287,7 @@ function serveEditableTasks(initial: Task[]) {
 
 test("shows the task rendered in a dialog opened from the title", async () => {
   serveEditableTasks([
-    aTask({ title: "Read **Dune**", description: "## Plan\n\n- one chapter a day" }),
+    aTodayTask({ title: "Read **Dune**", description: "## Plan\n\n- one chapter a day" }),
   ]);
   const history = renderAppAt("/");
 
@@ -322,7 +315,7 @@ test("edits the title in place and stays on the task after saving", async () => 
   expect(await dialog.findByRole("button", { name: "Pay the rent" })).toBeDefined();
   expect(dialog.queryByLabelText("Title")).toBeNull();
   expect(history.location.pathname).toBe(`/tasks/${urgent.id}`);
-  const list = await screen.findByRole("list", { name: "Pending tasks", hidden: true });
+  const list = await screen.findByRole("list", { name: "Tasks", hidden: true });
   expect(within(list).getByText("Pay the rent")).toBeDefined();
   expect(patches).toEqual([{ title: "Pay the rent", description: "Transfer before the 5th" }]);
 });
@@ -364,13 +357,13 @@ test("changes the priority right away", async () => {
   await userEvent.click(dialog.getByRole("radio", { name: "P2" }));
 
   await waitFor(() => expect(patches).toEqual([{ priority: 2 }]));
-  const list = await screen.findByRole("list", { name: "Pending tasks", hidden: true });
+  const list = await screen.findByRole("list", { name: "Tasks", hidden: true });
   await waitFor(() => expect(within(list).getByText("P2")).toBeDefined());
   expect(dialog.getByRole("radio", { name: "P2" }).getAttribute("aria-checked")).toBe("true");
 });
 
 test("opens links in the description in a new tab without starting to edit", async () => {
-  serveEditableTasks([aTask({ description: "See [the docs](https://example.com/docs)" })]);
+  serveEditableTasks([aTodayTask({ description: "See [the docs](https://example.com/docs)" })]);
   renderAppAt("/tasks/0193b3a0-0000-7000-8000-000000000101");
 
   const dialog = within(await screen.findByRole("dialog", { name: "Task" }));
@@ -386,8 +379,7 @@ test("edits a completed task from its title", async () => {
   const patches = serveEditableTasks([finished]);
   const history = renderAppAt("/");
 
-  await userEvent.click(await screen.findByRole("button", { name: /completed$/ }));
-  await userEvent.click(screen.getByRole("button", { name: "Buy milk" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Buy milk" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Task" }));
   expect(history.location.pathname).toBe(`/tasks/${finished.id}`);
   await userEvent.click(dialog.getByRole("button", { name: "Buy milk" }));
@@ -449,7 +441,7 @@ test("sends status changes for one task one at a time", async () => {
   renderAppAt("/");
 
   await userEvent.click(await screen.findByRole("checkbox", { name: "Read a chapter: todo" }));
-  await userEvent.click(pendingList().getByRole("checkbox", { name: "Read a chapter: doing" }));
+  await userEvent.click(taskList().getByRole("checkbox", { name: "Read a chapter: doing" }));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(started).toEqual([{ status: "doing" }]);
 
@@ -470,10 +462,10 @@ test("a failed status change rolls back only its own task", async () => {
   renderAppAt("/");
 
   await userEvent.click(await screen.findByRole("checkbox", { name: "Pay rent: doing" }));
-  await userEvent.click(pendingList().getByRole("checkbox", { name: "Read a chapter: todo" }));
+  await userEvent.click(taskList().getByRole("checkbox", { name: "Read a chapter: todo" }));
 
   expect(await screen.findByText("Couldn't update task.")).toBeDefined();
-  expect(pendingList().getByRole("checkbox", { name: "Read a chapter: todo" })).toBeDefined();
+  expect(taskList().getByRole("checkbox", { name: "Read a chapter: todo" })).toBeDefined();
   expect(screen.queryByRole("checkbox", { name: "Pay rent: doing" })).toBeNull();
 });
 
@@ -490,14 +482,14 @@ test("opens a task from the keyboard", async () => {
 
 test("renders inline Markdown in the title and description, and only that", async () => {
   serveTasks([
-    aTask({
+    aTodayTask({
       title: "Read **Dune** and ~~Emma~~",
       description: "# Chapter `one`\n\n| a | b |\n| - | - |\n| 1 | 2 |",
     }),
   ]);
   renderAppAt("/");
 
-  const row = within(await pendingListFound("Dune").then((title) => title.closest("li")!));
+  const row = within(await taskInList("Dune").then((title) => title.closest("li")!));
   expect(row.getByText("Dune").tagName).toBe("STRONG");
   expect(row.getByText("Emma").tagName).toBe("DEL");
   expect(row.getByText("one").tagName).toBe("CODE");
@@ -507,7 +499,7 @@ test("renders inline Markdown in the title and description, and only that", asyn
 });
 
 test("opens links in the title in a new tab without opening the task", async () => {
-  serveTasks([aTask({ title: "Read [the docs](https://example.com/docs)" })]);
+  serveTasks([aTodayTask({ title: "Read [the docs](https://example.com/docs)" })]);
   const history = renderAppAt("/");
 
   const link = await screen.findByRole("link", { name: "the docs" });

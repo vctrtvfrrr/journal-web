@@ -1,15 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { createContext, useContext, useId, useMemo, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import type { Task } from "../api/generated";
 import { activationHandlers } from "../lib/activation";
-import { hasSubtasks, taskTree, type TaskNode } from "../lib/task-tree";
+import { hasSubtasks, taskDescendants, type TaskNode, type TaskTree } from "../lib/task-tree";
 import { plural } from "../lib/plural";
 import { cn } from "../lib/utils";
 import { Markdown } from "./markdown";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card, CardContent } from "./ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { TaskCheckbox } from "./task-checkbox";
@@ -115,7 +114,7 @@ function SubtasksToggle({
   );
 }
 
-function TaskRow({ node }: { node: TaskNode }) {
+function TaskRow({ node, ordered }: { node: TaskNode; ordered?: boolean }) {
   const { task, depth } = node;
   const done = task.status === "done";
   const id = useId();
@@ -146,7 +145,7 @@ function TaskRow({ node }: { node: TaskNode }) {
           rowMove?.targeted && "bg-accent/15 outline outline-accent -outline-offset-1",
         )}
       >
-        <div className="grid min-h-6 grid-cols-[auto_minmax(0,1fr)_3ch] items-start border-b border-dashed border-border hover:bg-accent/8 focus-within:bg-accent/8 lg:grid-cols-[auto_minmax(0,1fr)_5ch]">
+        <div className="grid min-h-6 grid-cols-[auto_minmax(0,1fr)_auto_3ch] items-start border-b border-dashed border-border hover:bg-accent/8 focus-within:bg-accent/8 lg:grid-cols-[auto_minmax(0,1fr)_auto_5ch]">
           <div
             className="flex min-h-6 items-start self-stretch border-r border-border py-0.5"
             style={indent(depth)}
@@ -162,7 +161,7 @@ function TaskRow({ node }: { node: TaskNode }) {
               )}
             </span>
             <span className="flex w-[3ch] justify-center">
-              <TaskCheckbox task={task} />
+              <TaskCheckbox task={task} subtasks={() => taskDescendants(node)} />
             </span>
           </div>
           <div
@@ -185,6 +184,9 @@ function TaskRow({ node }: { node: TaskNode }) {
               </span>
             )}
           </div>
+          <div className="self-center whitespace-nowrap text-xs text-muted-foreground">
+            {task.date && <time dateTime={task.date}>{task.date}</time>}
+          </div>
           <div className="flex items-center justify-center self-stretch py-0.5">
             <PriorityDot task={task} />
             <PriorityBadge task={task} className="hidden lg:inline-flex" />
@@ -193,7 +195,7 @@ function TaskRow({ node }: { node: TaskNode }) {
       </div>
       {expanded && (
         <div id={subtasksId}>
-          <TaskLevel level={node} parent={node} />
+          <TaskLevel level={node} parent={node} ordered={ordered} />
         </div>
       )}
     </li>
@@ -241,10 +243,21 @@ function CompletedGroup({ nodes, parent }: { nodes: TaskNode[]; parent?: TaskNod
 function TaskLevel({
   level,
   parent,
+  ordered,
 }: {
-  level: Pick<TaskNode, "pending" | "completed">;
+  level: Pick<TaskNode, "pending" | "completed" | "children">;
   parent?: TaskNode;
+  ordered?: boolean;
 }) {
+  if (ordered) {
+    return (
+      <ul aria-label={parent ? `Subtasks of ${parent.task.title}` : "Tasks"} className="min-w-0">
+        {level.children.map((node) => (
+          <TaskRow key={node.task.id} node={node} ordered />
+        ))}
+      </ul>
+    );
+  }
   return (
     <>
       {level.pending.length > 0 && (
@@ -262,33 +275,20 @@ function TaskLevel({
   );
 }
 
-export function TaskList({ tasks }: { tasks: Task[] }) {
-  const tree = useMemo(() => taskTree(tasks), [tasks]);
+export function TaskList({ tree }: { tree: TaskTree }) {
   const collapsed = useCollapsedState();
 
   return (
     <TaskMoveProvider tree={tree} isCollapsed={collapsed.isCollapsed}>
       <CollapsedContext value={collapsed}>
-        <Card
-          role="region"
-          aria-labelledby="tasks-list-heading"
-          label={
-            <span id="tasks-list-heading" role="heading" aria-level={2}>
-              Tasks
-            </span>
-          }
-          labelEnd={
-            <span aria-hidden className="text-sm">
-              {tree.pending.length}
-            </span>
-          }
-        >
+        <div className="relative min-w-0 border border-border-strong">
           <TopLevelDropZone />
-          {tree.pending.length === 0 && (
-            <CardContent className="text-muted-foreground">No pending tasks.</CardContent>
+          {tree.children.length === 0 ? (
+            <p className="px-[1ch] py-1 text-muted-foreground">No tasks in this view.</p>
+          ) : (
+            <TaskLevel level={tree} ordered />
           )}
-          <TaskLevel level={tree} />
-        </Card>
+        </div>
       </CollapsedContext>
     </TaskMoveProvider>
   );

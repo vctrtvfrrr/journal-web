@@ -1,18 +1,14 @@
-import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { useIsMutating } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { listTasksOptions } from "../api/generated/@tanstack/react-query.gen";
 import { ConnectedDevices } from "../components/connected-devices";
 import { DaySummary } from "../components/day-summary";
 import { DashboardColumns, SidebarToggles } from "../components/dashboard-columns";
 import { JournalShell } from "../components/journal-shell";
-import { LoadError } from "../components/load-error";
 import { NotesPanel } from "../components/notes-panel";
 import { SectionStack, type StackSection } from "../components/section-stack";
-import { TaskCreateForm } from "../components/task-create-form";
-import { TaskList } from "../components/task-list";
+import { TasksPanel, TasksPanelProvider, useTasksPanelState } from "../components/tasks-panel";
 import { WidgetList } from "../components/widget-list";
-import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { useDesktopShortcuts } from "../lib/desktop-shortcuts";
 import { useNotebooks } from "../lib/notebooks";
@@ -24,42 +20,14 @@ import { useSidebars } from "../lib/sidebars";
 import { useMediaQuery } from "../lib/use-media-query";
 import { useActiveModule } from "../modules/use-active-module";
 
-function useTasks() {
-  return useQuery({ ...listTasksOptions(), meta: { handledByRoute: true } });
-}
-
-function TasksPanel() {
-  const tasks = useTasks();
-
-  return (
-    <section
-      aria-labelledby="tasks-heading"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3"
-    >
-      <h2 id="tasks-heading" className="sr-only">
-        Tasks
-      </h2>
-      {tasks.isPending && (
-        <div className="grid gap-2" aria-hidden>
-          <Skeleton className="h-7" />
-          <Skeleton className="h-24" />
-        </div>
-      )}
-      {tasks.isError && <LoadError error={tasks.error} onRetry={() => void tasks.refetch()} />}
-      {tasks.data && !tasks.isError && <TaskCreateForm />}
-      {tasks.data && <TaskList tasks={tasks.data} />}
-    </section>
-  );
-}
-
 function SyncStatus() {
-  const tasks = useTasks();
+  const { tasks, projects } = useTasksPanelState();
   const notebooks = useNotebooks();
   const saving = useIsMutating() > 0;
-  const failed = tasks.isError || notebooks.isError;
+  const failed = tasks.isError || projects.isError || notebooks.isError;
   const status = saving
     ? "Saving..."
-    : tasks.isFetching || notebooks.isFetching
+    : tasks.isFetching || projects.isFetching || notebooks.isFetching
       ? "Loading..."
       : failed
         ? "Couldn't load"
@@ -196,13 +164,15 @@ export function HomePage() {
   return (
     <RevealNoteProvider>
       <NotesSearchProvider>
-        {desktop ? (
-          <PanelFocusProvider>
-            <DesktopHome />
-          </PanelFocusProvider>
-        ) : (
-          <MobileHome />
-        )}
+        <TasksPanelProvider>
+          {desktop ? (
+            <PanelFocusProvider>
+              <DesktopHome />
+            </PanelFocusProvider>
+          ) : (
+            <MobileHome />
+          )}
+        </TasksPanelProvider>
       </NotesSearchProvider>
     </RevealNoteProvider>
   );

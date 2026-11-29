@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Task, type TaskStatus, updateTask } from "../api/generated";
-import { listTasksQueryKey, updateTaskMutation } from "../api/generated/@tanstack/react-query.gen";
+import { updateTaskMutation } from "../api/generated/@tanstack/react-query.gen";
 import { plural } from "../lib/plural";
 import { describeError, isUnauthorized } from "../lib/problem";
 import { cancelTaskQueries, patchCachedTasks, refreshTasks } from "../lib/task-cache";
-import { taskTree } from "../lib/task-tree";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "./ui/dialog";
@@ -85,13 +84,6 @@ function useCompleteTasks() {
   });
 }
 
-function pendingSubtasks(tasks: Task[] | undefined, task: Task) {
-  if (!tasks) return [];
-  return taskTree(tasks)
-    .subtasks(task.id)
-    .filter((subtask) => subtask.status !== "done");
-}
-
 function CompleteSubtasksPrompt({
   pending,
   onOnlyThis,
@@ -125,8 +117,7 @@ function CompleteSubtasksPrompt({
   );
 }
 
-export function TaskCheckbox({ task }: { task: Task }) {
-  const queryClient = useQueryClient();
+export function TaskCheckbox({ task, subtasks }: { task: Task; subtasks?: () => Task[] }) {
   const update = useTaskStatus(task);
   const completeAll = useCompleteTasks();
   const [pendingToConfirm, setPendingToConfirm] = useState<Task[]>();
@@ -135,9 +126,7 @@ export function TaskCheckbox({ task }: { task: Task }) {
 
   const change = () => {
     const pending =
-      next === "done"
-        ? pendingSubtasks(queryClient.getQueryData<Task[]>(listTasksQueryKey()), task)
-        : [];
+      next === "done" ? (subtasks?.().filter((subtask) => subtask.status !== "done") ?? []) : [];
     if (pending.length > 0) setPendingToConfirm(pending);
     else setNext();
   };
@@ -146,6 +135,7 @@ export function TaskCheckbox({ task }: { task: Task }) {
     <>
       <Checkbox
         checked={checkedState[task.status]}
+        disabled={next === "done" && !subtasks}
         aria-label={`${task.title}: ${task.status}`}
         onCheckedChange={change}
       />

@@ -1,36 +1,33 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Task } from "../api/generated";
-import {
-  deleteTaskMutation,
-  listTasksOptions,
-  listTasksQueryKey,
-} from "../api/generated/@tanstack/react-query.gen";
+import { deleteTaskMutation } from "../api/generated/@tanstack/react-query.gen";
 import { plural } from "../lib/plural";
-import { taskTree } from "../lib/task-tree";
+import { refreshTasks } from "../lib/task-cache";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Button } from "./ui/button";
 
 export function TaskDelete({
   task,
+  subtasks,
   onDeleted,
   className,
 }: {
   task: Task;
+  subtasks?: Task[];
   onDeleted?: () => void;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
-  const tasks = useQuery({ ...listTasksOptions(), meta: { handledByRoute: true } });
-  const subtasks = tasks.data && taskTree(tasks.data).subtasks(task.id).length;
+  const count = subtasks?.length;
   const remove = useMutation({
     ...deleteTaskMutation(),
     meta: { showsOwnError: true },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: listTasksQueryKey() });
       setOpen(false);
       onDeleted?.();
+      refreshTasks(queryClient, [task.id, ...(subtasks ?? []).map(({ id }) => id)]);
     },
   });
 
@@ -52,13 +49,13 @@ export function TaskDelete({
       }
       title="Delete task?"
       description={
-        subtasks === undefined
+        count === undefined
           ? "Checking the subtasks that would go with this task..."
-          : subtasks === 0
+          : count === 0
             ? "Remove this task from your list?"
-            : `Delete this task and its ${plural(subtasks, "subtask")}?`
+            : `Delete this task and its ${plural(count, "subtask")}?`
       }
-      confirmDisabled={subtasks === undefined}
+      confirmDisabled={count === undefined}
       confirmLabel="delete task"
       status={remove}
       onConfirm={() => remove.mutate({ path: { id: task.id } })}

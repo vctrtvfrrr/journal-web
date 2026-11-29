@@ -3,34 +3,41 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { Task, TaskChanges } from "./api/generated";
-import { aTask, api, device, problem } from "../test/api";
+import { aTodayTask, api, device, problem } from "../test/api";
 import { renderAppAt } from "../test/render";
 
-const move = aTask({ id: "0193b3a0-0000-7000-8000-000000000201", title: "Move out", priority: 1 });
-const freight = aTask({
+const move = aTodayTask({
+  id: "0193b3a0-0000-7000-8000-000000000201",
+  title: "Move out",
+  priority: 1,
+});
+const freight = aTodayTask({
   id: "0193b3a0-0000-7000-8000-000000000202",
   title: "Hire freight",
   parent_id: move.id,
   priority: 1,
 });
-const pack = aTask({
+const pack = aTodayTask({
   id: "0193b3a0-0000-7000-8000-000000000203",
   title: "Pack",
   parent_id: move.id,
   priority: 2,
 });
-const kitchen = aTask({
+const kitchen = aTodayTask({
   id: "0193b3a0-0000-7000-8000-000000000204",
   title: "Kitchen",
   parent_id: pack.id,
 });
-const inspect = aTask({
+const inspect = aTodayTask({
   id: "0193b3a0-0000-7000-8000-000000000205",
   title: "Inspect",
   parent_id: move.id,
   status: "done",
 });
-const passport = aTask({ id: "0193b3a0-0000-7000-8000-000000000206", title: "Renew passport" });
+const passport = aTodayTask({
+  id: "0193b3a0-0000-7000-8000-000000000206",
+  title: "Renew passport",
+});
 
 function serveTasks(tasks: Task[]) {
   api.use(http.get("/api/tasks", () => HttpResponse.json(tasks)));
@@ -40,7 +47,7 @@ beforeEach(() => {
   api.use(http.get("/api/devices/current", () => HttpResponse.json(device)));
 });
 
-test("nests subtasks under their parent, with completed ones collapsed at the end of their level", async () => {
+test("nests pending and completed subtasks together under their parent", async () => {
   serveTasks([move, freight, pack, kitchen, inspect, passport]);
   renderAppAt("/");
 
@@ -51,18 +58,7 @@ test("nests subtasks under their parent, with completed ones collapsed at the en
       name: "Kitchen",
     }),
   ).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Inspect" })).toBeNull();
-
-  await userEvent.click(
-    screen.getByRole("button", { name: "Show 1 completed subtask of Move out" }),
-  );
-
-  expect(
-    within(screen.getByRole("list", { name: "Completed subtasks of Move out" })).getByRole(
-      "button",
-      { name: "Inspect" },
-    ),
-  ).toBeDefined();
+  expect(subtasks.getByRole("checkbox", { name: "Inspect: done" })).toBeDefined();
 });
 
 test("collapses and expands the subtasks of a task", async () => {
@@ -126,7 +122,7 @@ test("adds a subtask from the dialog of its parent", async () => {
   api.use(
     http.post("/api/tasks", async ({ request }) => {
       sent = await request.json();
-      const created = aTask({
+      const created = aTodayTask({
         id: "0193b3a0-0000-7000-8000-000000000299",
         title: "Book truck",
         parent_id: move.id,
@@ -153,7 +149,7 @@ test("adds a subtask from the dialog of its parent", async () => {
 });
 
 test("does not offer a subtask on the fourth level", async () => {
-  const fourth = aTask({
+  const fourth = aTodayTask({
     id: "0193b3a0-0000-7000-8000-000000000207",
     title: "Plates",
     parent_id: kitchen.id,
@@ -218,7 +214,7 @@ test("asks before completing a task with pending subtasks, and can complete only
   expect(prompt.getByText("Complete its 1 pending subtask too?")).toBeDefined();
   await userEvent.click(prompt.getByRole("button", { name: "only this task" }));
 
-  expect(await screen.findByRole("button", { name: /completed$/ })).toBeDefined();
+  expect(await screen.findByRole("checkbox", { name: "Move out: done" })).toBeDefined();
   expect(patches).toEqual([[move.id, { status: "done" }]]);
 });
 
@@ -237,7 +233,7 @@ test("completes a task with all its pending subtasks at any depth", async () => 
   expect(prompt.getByText("Complete its 3 pending subtasks too?")).toBeDefined();
   await userEvent.click(prompt.getByRole("button", { name: "all" }));
 
-  await screen.findByRole("button", { name: /completed$/ });
+  await screen.findByRole("checkbox", { name: "Move out: done" });
   expect(patches.map(([id]) => id).toSorted()).toEqual(
     [move.id, freight.id, pack.id, kitchen.id].toSorted(),
   );
@@ -250,7 +246,7 @@ test("completes a task without asking when its subtasks are already done", async
 
   await userEvent.click(await screen.findByRole("checkbox", { name: "Move out: doing" }));
 
-  expect(await screen.findByRole("button", { name: /completed$/ })).toBeDefined();
+  expect(await screen.findByRole("checkbox", { name: "Move out: done" })).toBeDefined();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(patches).toEqual([[move.id, { status: "done" }]]);
 });
@@ -425,7 +421,6 @@ test("keeps a subtask pending when completing it failed, even if the list cannot
   expect(
     await screen.findByText(/Hire freight/, { selector: "[data-sonner-toast] *" }),
   ).toBeDefined();
-  await userEvent.click(screen.getByRole("button", { name: /completed$/ }));
   expect(screen.getByRole("checkbox", { name: "Hire freight: todo" })).toBeDefined();
   expect(screen.getByRole("checkbox", { name: "Move out: done" })).toBeDefined();
 });

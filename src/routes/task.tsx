@@ -17,6 +17,8 @@ import { ErrorText, Field } from "../components/field";
 import { Markdown } from "../components/markdown";
 import { TaskCheckbox } from "../components/task-checkbox";
 import { TaskCreateForm } from "../components/task-create-form";
+import { TaskDateEditor } from "../components/task-date-editor";
+import { TaskProject } from "../components/task-project";
 import { TaskDelete } from "../components/task-delete";
 import { TaskSubtasks } from "../components/task-list";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -34,6 +36,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { toast } from "../components/ui/sonner";
 import { activationHandlers } from "../lib/activation";
 import { apiTrim } from "../lib/api-trim";
+import { findCachedTask } from "../lib/task-cache";
 import { MAX_DEPTH, taskTree, type TaskTree } from "../lib/task-tree";
 import { describeError, fieldErrors, isProblem, pointerField } from "../lib/problem";
 import { cn } from "../lib/utils";
@@ -41,19 +44,33 @@ import { cn } from "../lib/utils";
 const taskText = zTaskChanges.pick({ title: true, description: true });
 type TaskText = z.infer<typeof taskText>;
 type TaskField = keyof TaskText;
+type TaskEditField = TaskField | "date";
 const priorities = [1, 2, 3, 4, 5];
 
 function isMissingTask(error: unknown) {
   return isProblem(error) && (error.status === 404 || error.status === 400);
 }
 
-function useUpdateTask(task: Task, ownsErrors: boolean) {
+function useUpdateTask(task: Task, ownsErrors: boolean, tree?: TaskTree) {
   const queryClient = useQueryClient();
   return useMutation({
     ...updateTaskMutation(),
     meta: { showsOwnError: ownsErrors },
     onSuccess: (saved) => {
       queryClient.setQueryData(getTaskQueryKey({ path: { id: task.id } }), saved);
+      if (saved.project_id !== task.project_id) {
+        const descendants = tree?.subtasks(task.id).map(({ id }) => id);
+        const [{ _id }] = getTaskQueryKey({ path: { id: task.id } });
+        void queryClient.invalidateQueries({
+          predicate: ({ queryKey, state }) => {
+            const key = queryKey[0] as { _id?: string; path?: { id: string } } | undefined;
+            if (key?._id !== _id || !key.path || key.path.id === task.id) return false;
+            return descendants
+              ? descendants.includes(key.path.id)
+              : (state.data as Task | undefined)?.project_id === task.project_id;
+          },
+        });
+      }
       return queryClient.invalidateQueries({ queryKey: listTasksQueryKey() });
     },
   });
@@ -244,18 +261,24 @@ function TaskDetails({
 }: {
   task: Task;
   tree: TaskTree | undefined;
-  editing: TaskField | undefined;
-  onEdit: (field: TaskField | undefined) => void;
+  editing: TaskEditField | undefined;
+  onEdit: (field: TaskEditField | undefined) => void;
   onClose: () => void;
 }) {
+  const update = useUpdateTask(task, true, tree);
+  const path = { id: task.id };
+  const finish = () => onEdit(undefined);
   return (
     <div className="grid gap-3">
       {tree && <ParentTrail parents={tree.ancestors(task.id)} />}
       <div className="flex items-start gap-[1ch]">
-        <TaskCheckbox task={task} />
+        <TaskCheckbox
+          task={task}
+          subtasks={tree?.node(task.id) ? () => tree.subtasks(task.id) : undefined}
+        />
         <div className="grid min-w-0 flex-1 gap-1">
-          {editing ? (
-            <TaskTextEditor task={task} focus={editing} onDone={() => onEdit(undefined)} />
+          {editing && editing !== "date" ? (
+            <TaskTextEditor task={task} focus={editing} onDone={finish} />
           ) : (
             <>
               <EditableText onEdit={() => onEdit("title")} className="text-lg font-bold">
@@ -273,10 +296,44 @@ function TaskDetails({
         </div>
       </div>
       <TaskPriority task={task} />
+      {(!editing || editing === "date") && (
+        <>
+          {editing === "date" ? (
+            <TaskDateEditor
+              date={task.date}
+              onSave={(date) => update.mutateAsync({ path, body: { date } })}
+              onDone={finish}
+            />
+          ) : (
+            <Field label="Date" htmlFor="task-date">
+              <Button
+                id="task-date"
+                aria-label="Edit task date"
+                variant="secondary"
+                size="sm"
+                className="w-fit"
+                onClick={() => onEdit("date")}
+              >
+                {task.date ? <time dateTime={task.date}>{task.date}</time> : "No date"}
+              </Button>
+            </Field>
+          )}
+          <TaskProject
+            key={task.id}
+            task={task}
+            onMove={(project_id) => update.mutateAsync({ path, body: { project_id } })}
+          />
+        </>
+      )}
       {tree && !editing && <TaskSubtaskSection task={task} tree={tree} />}
       {!editing && (
         <DialogFooter className="flex-row">
-          <TaskDelete task={task} onDeleted={onClose} className="ml-auto" />
+          <TaskDelete
+            task={task}
+            subtasks={tree?.node(task.id) ? tree.subtasks(task.id) : undefined}
+            onDeleted={onClose}
+            className="ml-auto"
+          />
         </DialogFooter>
       )}
     </div>
@@ -287,12 +344,11 @@ export function TaskPage() {
   const { taskId } = useParams({ from: "/home/tasks/$taskId" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState<TaskField>();
+  const [editing, setEditing] = useState<TaskEditField>();
   const task = useQuery({
     ...getTaskOptions({ path: { id: taskId } }),
     meta: { handledByRoute: true },
-    initialData: () =>
-      queryClient.getQueryData<Task[]>(listTasksQueryKey())?.find(({ id }) => id === taskId),
+    placeholderData: () => findCachedTask(queryClient, taskId),
   });
   const tasks = useQuery({ ...listTasksOptions(), meta: { handledByRoute: true } });
   const tree = useMemo(() => tasks.data && taskTree(tasks.data), [tasks.data]);

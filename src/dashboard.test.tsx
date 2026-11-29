@@ -3,13 +3,13 @@ import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { Notebook } from "./api/generated";
-import { aNotebook, aTask, api, device, problem } from "../test/api";
+import { aNotebook, aTodayTask, api, device, problem } from "../test/api";
 import { renderAppAt } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
 
 const diary = aNotebook("201", "Diary");
 const plants = aNotebook("202", "Plants");
-const task = aTask({ title: "Water the ferns" });
+const task = aTodayTask({ title: "Water the ferns" });
 
 function serveNotebooks(notebooks: Notebook[]) {
   api.use(http.get("/api/notebooks", () => HttpResponse.json(notebooks)));
@@ -56,8 +56,8 @@ test("switches between tasks and notes from the bottom bar on mobile, and rememb
   expect(screen.queryByText("Water the ferns")).toBeNull();
 });
 
-test("shows one tab per notebook in API order and opens the first one", async () => {
-  serveNotebooks([diary, plants]);
+test("shows one tab per notebook in creation order and opens the first one", async () => {
+  serveNotebooks([plants, diary]);
   renderAppAt("/");
 
   const notes = within(await screen.findByRole("region", { name: "Notes" }));
@@ -67,7 +67,7 @@ test("shows one tab per notebook in API order and opens the first one", async ()
 });
 
 test("remembers the selected notebook and falls back to the first when it is gone", async () => {
-  serveNotebooks([diary, plants]);
+  serveNotebooks([plants, diary]);
   renderAppAt("/");
 
   await userEvent.click(await screen.findByRole("tab", { name: "Plants" }));

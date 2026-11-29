@@ -13,7 +13,10 @@ import { PromptInput } from "./ui/input";
 
 const titleForm = zCreateTaskBody.pick({ title: true });
 
-export function TaskCreateForm({ parentId }: { parentId?: string }) {
+type TaskCreateLocation = { parentId: string } | { projectId: string; initialDate: string | null };
+
+export function TaskCreateForm(location: TaskCreateLocation) {
+  const parentId = "parentId" in location ? location.parentId : undefined;
   const id = useId();
   const queryClient = useQueryClient();
   const create = useMutation({
@@ -30,11 +33,29 @@ export function TaskCreateForm({ parentId }: { parentId?: string }) {
 
   const submit = form.handleSubmit(async ({ title }) => {
     try {
-      await create.mutateAsync({ body: parentId ? { title, parent_id: parentId } : { title } });
+      const body =
+        "parentId" in location
+          ? { title, parent_id: location.parentId }
+          : {
+              title,
+              project_id: location.projectId,
+              ...(location.initialDate && { date: location.initialDate }),
+            };
+      const validated = zCreateTaskBody.safeParse(body);
+      if (!validated.success) {
+        form.setError("title", { message: validated.error.issues[0]?.message });
+        return;
+      }
+      // Send the supplied fields and let the API apply defaults.
+      await create.mutateAsync({ body });
       form.reset();
     } catch (failure) {
       const message =
-        fieldError(failure, "title") ?? fieldError(failure, "parent_id") ?? describeError(failure);
+        fieldError(failure, "title") ??
+        fieldError(failure, "parent_id") ??
+        fieldError(failure, "project_id") ??
+        fieldError(failure, "date") ??
+        describeError(failure);
       form.setError("title", { message });
     }
   });

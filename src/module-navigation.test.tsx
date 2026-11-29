@@ -2,10 +2,10 @@ import { beforeEach, expect, test } from "bun:test";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { aNotebook, aTask, api, device } from "../test/api";
+import { aNotebook, aTodayTask, api, device } from "../test/api";
 import { renderAppAt } from "../test/render";
 
-const task = aTask({ title: "Water the ferns" });
+const task = aTodayTask({ title: "Water the ferns" });
 
 beforeEach(() => {
   api.use(

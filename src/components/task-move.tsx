@@ -52,8 +52,8 @@ type IsCollapsed = (id: string) => boolean;
 
 function visiblePendingInTreeOrder(nodes: TaskNode[], isCollapsed: IsCollapsed): Task[] {
   return nodes.flatMap((node) => [
-    node.task,
-    ...(isCollapsed(node.task.id) ? [] : visiblePendingInTreeOrder(node.pending, isCollapsed)),
+    ...(node.task.status === "done" ? [] : [node.task]),
+    ...(isCollapsed(node.task.id) ? [] : visiblePendingInTreeOrder(node.children, isCollapsed)),
   ]);
 }
 
@@ -67,7 +67,7 @@ function describeParentId(tree: TaskTree, task: Task, target: ParentId) {
 const keyboardHelp =
   "Use the arrow keys to choose where, Shift+Tab to go up a level, Enter to drop, and Escape to cancel.";
 
-function useMoveTask() {
+function useMoveTask(tree: TaskTree) {
   const queryClient = useQueryClient();
   return useMutation({
     ...updateTaskMutation(),
@@ -78,7 +78,8 @@ function useMoveTask() {
           description: fieldError(error, "parent_id") ?? describeError(error),
         });
     },
-    onSettled: (_data, _error, { path }) => refreshTasks(queryClient, [path.id]),
+    onSettled: (_data, _error, { path }) =>
+      refreshTasks(queryClient, [path.id, ...tree.subtasks(path.id).map(({ id }) => id)]),
   });
 }
 
@@ -91,7 +92,7 @@ function useKeyboardMove(
   const [keyboardMove, setKeyboardMove] = useState<KeyboardMove>();
 
   const start = (task: Task, row: HTMLElement) => {
-    const visible = visiblePendingInTreeOrder(tree.pending, isCollapsed).map(({ id }) => id);
+    const visible = visiblePendingInTreeOrder(tree.children, isCollapsed).map(({ id }) => id);
     const targets = [null, ...visible].filter((target) => tree.canMove(task.id, target));
     const index = Math.max(0, targets.indexOf(task.parent_id));
     setKeyboardMove({ task, row, targets, index });
@@ -158,7 +159,7 @@ export function TaskMoveProvider({
   isCollapsed: IsCollapsed;
   children: ReactNode;
 }) {
-  const moveTask = useMoveTask();
+  const moveTask = useMoveTask(tree);
   const [message, setMessage] = useState("");
   const [dragging, setDragging] = useState<Task>();
   const justDragged = useRef(false);
