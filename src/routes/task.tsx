@@ -14,6 +14,7 @@ import {
 } from "../api/generated/@tanstack/react-query.gen";
 import { zTaskChanges } from "../api/generated/zod.gen";
 import { ErrorText, Field } from "../components/field";
+import { LoadError } from "../components/load-error";
 import { Markdown } from "../components/markdown";
 import { TaskCheckbox } from "../components/task-checkbox";
 import { TaskCreateForm } from "../components/task-create-form";
@@ -51,27 +52,20 @@ function isMissingTask(error: unknown) {
   return isProblem(error) && (error.status === 404 || error.status === 400);
 }
 
-function useUpdateTask(task: Task, ownsErrors: boolean, tree?: TaskTree) {
+function useUpdateTask(ownsErrors: boolean) {
   const queryClient = useQueryClient();
   return useMutation({
     ...updateTaskMutation(),
     meta: { showsOwnError: ownsErrors },
-    onSuccess: (saved) => {
-      queryClient.setQueryData(getTaskQueryKey({ path: { id: task.id } }), saved);
-      if (saved.project_id !== task.project_id) {
-        const descendants = tree?.subtasks(task.id).map(({ id }) => id);
-        const [{ _id }] = getTaskQueryKey({ path: { id: task.id } });
-        void queryClient.invalidateQueries({
-          predicate: ({ queryKey, state }) => {
-            const key = queryKey[0] as { _id?: string; path?: { id: string } } | undefined;
-            if (key?._id !== _id || !key.path || key.path.id === task.id) return false;
-            return descendants
-              ? descendants.includes(key.path.id)
-              : (state.data as Task | undefined)?.project_id === task.project_id;
-          },
-        });
-      }
-      return queryClient.invalidateQueries({ queryKey: listTasksQueryKey() });
+    onSuccess: async (saved, { body }) => {
+      const detailKey = getTaskQueryKey({ path: { id: saved.id } });
+      const [{ _id, baseUrl }] = detailKey;
+      // Moving a root can update cached descendants even when the open tree is stale.
+      const affectedDetails = body.project_id === undefined ? detailKey : [{ _id, baseUrl }];
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: affectedDetails }),
+        queryClient.invalidateQueries({ queryKey: listTasksQueryKey() }),
+      ]);
     },
   });
 }
@@ -86,7 +80,7 @@ function TaskTextEditor({
   onDone: () => void;
 }) {
   const [formError, setFormError] = useState<string>();
-  const update = useUpdateTask(task, true);
+  const update = useUpdateTask(true);
   const form = useForm<TaskText>({
     resolver: zodResolver(taskText),
     defaultValues: { title: task.title, description: task.description ?? "" },
@@ -193,7 +187,7 @@ function EditableText({
 }
 
 function TaskPriority({ task }: { task: Task }) {
-  const update = useUpdateTask(task, false);
+  const update = useUpdateTask(false);
   const priority = update.isPending ? update.variables.body.priority : task.priority;
 
   return (
@@ -265,7 +259,7 @@ function TaskDetails({
   onEdit: (field: TaskEditField | undefined) => void;
   onClose: () => void;
 }) {
-  const update = useUpdateTask(task, true, tree);
+  const update = useUpdateTask(true);
   const path = { id: task.id };
   const finish = () => onEdit(undefined);
   return (
@@ -344,7 +338,13 @@ export function TaskPage() {
   const { taskId } = useParams({ from: "/home/tasks/$taskId" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState<TaskEditField>();
+  const [draft, setDraft] = useState<{ taskId: string; field: TaskEditField }>();
+  const editing = draft?.taskId === taskId ? draft.field : undefined;
+  function setEditing(field: TaskEditField | undefined) {
+    setDraft((current) =>
+      field ? { taskId, field } : current?.taskId === taskId ? undefined : current,
+    );
+  }
   const task = useQuery({
     ...getTaskOptions({ path: { id: taskId } }),
     meta: { handledByRoute: true },
@@ -353,6 +353,10 @@ export function TaskPage() {
   const tasks = useQuery({ ...listTasksOptions(), meta: { handledByRoute: true } });
   const tree = useMemo(() => tasks.data && taskTree(tasks.data), [tasks.data]);
   const close = () => void navigate({ to: "/" });
+
+  useEffect(() => {
+    setDraft((current) => (current?.taskId === taskId ? current : undefined));
+  }, [taskId]);
 
   useEffect(() => {
     if (!isMissingTask(task.error)) return;
@@ -380,8 +384,12 @@ export function TaskPage() {
             <AlertDescription>{describeError(task.error)}</AlertDescription>
           </Alert>
         )}
+        {task.data && tasks.isError && (
+          <LoadError error={tasks.error} onRetry={() => void tasks.refetch()} />
+        )}
         {task.data && (
           <TaskDetails
+            key={taskId}
             task={task.data}
             tree={tree}
             editing={editing}

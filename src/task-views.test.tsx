@@ -14,7 +14,7 @@ import {
 } from "../test/api";
 import { renderAppAt } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
-import type { Task, TaskInput } from "./api/generated";
+import type { ProjectChanges, Task, TaskChanges, TaskInput } from "./api/generated";
 import { taskDays } from "./lib/task-views";
 
 const house = aProject("99", "House");
@@ -91,12 +91,12 @@ test("edits a Task's Partial Date, validates format, and can clear it", async ()
     http.get("/api/tasks", () => HttpResponse.json([task])),
     http.get("/api/tasks/:id", () => HttpResponse.json(task)),
     http.patch("/api/tasks/:id", async ({ request }) => {
-      const body = (await request.json()) as { date: string | null };
+      const body = (await request.json()) as TaskChanges;
       bodies.push(body);
       if (body.date === "2027-02-29") {
         return validationProblem([{ pointer: "#/date", detail: "The date must exist." }]);
       }
-      task = { ...task, date: body.date };
+      task = { ...task, date: body.date ?? null };
       return HttpResponse.json(task);
     }),
   );
@@ -144,6 +144,7 @@ test("recovers a Task tree from a deleted Project by changing only the root's Pr
     date: "2027-02",
   });
   const bodies: unknown[] = [];
+  let rejected = false;
   api.use(
     http.get("/api/tasks", ({ request }) => {
       const project = new URL(request.url).searchParams.get("project");
@@ -155,28 +156,49 @@ test("recovers a Task tree from a deleted Project by changing only the root's Pr
       HttpResponse.json(params.id === root.id ? root : child),
     ),
     http.patch("/api/tasks/:id", async ({ request }) => {
-      const body = (await request.json()) as { project_id: string };
+      const body = (await request.json()) as TaskChanges;
       bodies.push(body);
-      root = { ...root, project_id: body.project_id };
-      child = { ...child, project_id: body.project_id };
+      if (!rejected) {
+        rejected = true;
+        return problem(422, "The destination Project cannot be used.");
+      }
+      root = { ...root, project_id: body.project_id ?? root.project_id };
+      child = { ...child, project_id: body.project_id ?? root.project_id };
       return HttpResponse.json(root);
     }),
   );
-  renderAppAt(`/tasks/${root.id}`);
+  const history = renderAppAt("/");
+  await userEvent.click(await screen.findByRole("tab", { name: "House" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Backlog" }));
+  await screen.findByText("No tasks in this view.");
+
+  history.push(`/tasks/${child.id}`);
   const dialog = within(await screen.findByRole("dialog", { name: "Task" }));
+  expect(await dialog.findByText("Deleted project")).toBeDefined();
+  expect(dialog.queryByRole("combobox", { name: "Project" })).toBeNull();
+  await userEvent.click(await dialog.findByRole("link", { name: "Fix the door" }));
   const project = await dialog.findByRole("combobox", { name: "Project" });
   expect(
     within(project).getByRole("option", { name: "Deleted project", selected: true }),
   ).toBeDefined();
   await userEvent.selectOptions(project, house.id);
-  await waitFor(() => expect(bodies).toEqual([{ project_id: house.id }]));
+  expect(await dialog.findByText(/The destination Project cannot be used/)).toBeDefined();
+  expect(
+    within(project).getByRole("option", { name: "Deleted project", selected: true }),
+  ).toBeDefined();
+  await userEvent.selectOptions(project, house.id);
+  await waitFor(() => expect(bodies).toEqual([{ project_id: house.id }, { project_id: house.id }]));
   expect(
     await within(project).findByRole("option", { name: "House", selected: true }),
   ).toBeDefined();
   await userEvent.click(await dialog.findByRole("button", { name: "Find the screws" }));
   await dialog.findByText("House");
-  expect(dialog.queryByRole("combobox", { name: "Project" })).toBeNull();
   expect(dialog.getByText("2027-02")).toBeDefined();
+
+  await userEvent.keyboard("{Escape}");
+  expect(await screen.findByRole("tab", { name: "Backlog", selected: true })).toBeDefined();
+  expect(await screen.findByRole("button", { name: "Fix the door" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Find the screws" })).toBeDefined();
 });
 
 test("creates and renames a Project, handles a name conflict, and returns to Inbox after deletion", async () => {
@@ -190,9 +212,9 @@ test("creates and renames a Project, handles a name conflict, and returns to Inb
       return HttpResponse.json(garden, { status: 201 });
     }),
     http.patch("/api/projects/:id", async ({ request }) => {
-      const { name } = (await request.json()) as { name: string };
+      const { name } = (await request.json()) as ProjectChanges;
       if (name === "House") return problem(409, "A project named House already exists.");
-      const renamed = { ...garden, name };
+      const renamed = { ...garden, name: name ?? garden.name };
       projects = projects.map((project) => (project.id === garden.id ? renamed : project));
       return HttpResponse.json(renamed);
     }),
@@ -251,7 +273,7 @@ test("restores the stored Project and returns to Inbox when its Tasks return a P
   expect(screen.getByRole("tab", { name: "Today", selected: true })).toBeDefined();
 });
 
-test("recalculates Today when returning to the window after local midnight", async () => {
+test("recalculates Today at local midnight without leaving the window", async () => {
   const dates: (string | null)[] = [];
   api.use(
     http.get("/api/tasks", ({ request }) => {
@@ -259,12 +281,11 @@ test("recalculates Today when returning to the window after local midnight", asy
       return HttpResponse.json([]);
     }),
   );
-  setSystemTime(new Date(2026, 10, 30, 23, 59));
+  setSystemTime(new Date(2026, 10, 30, 23, 59, 59, 300));
   try {
     renderAppAt("/");
     await waitFor(() => expect(dates).toEqual(["2026-11-30"]));
     setSystemTime(new Date(2026, 11, 1, 0, 1));
-    window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(dates).toEqual(["2026-11-30", "2026-12-01"]));
   } finally {
     setSystemTime();
@@ -324,4 +345,205 @@ test("restores an overdue tree's visibility when completing its root is rejected
   answer();
   expect(await screen.findByRole("checkbox", { name: "Finish overdue work: doing" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Undated child" })).toBeDefined();
+});
+
+test("discards a date draft when following a parent link", async () => {
+  const root = aTask({ title: "Parent task", date: "2026" });
+  const child = aTask({
+    id: aProject("71", "").id,
+    parent_id: root.id,
+    title: "Child task",
+    date: "2030",
+  });
+  api.use(
+    http.get("/api/tasks", () => HttpResponse.json([root, child])),
+    http.get("/api/tasks/:id", ({ params }) =>
+      HttpResponse.json(params.id === root.id ? root : child),
+    ),
+  );
+  renderAppAt(`/tasks/${child.id}`);
+  const dialog = within(await screen.findByRole("dialog", { name: "Task" }));
+  await userEvent.click(await dialog.findByRole("button", { name: "Edit task date" }));
+  await userEvent.click(await dialog.findByRole("link", { name: "Parent task" }));
+  await dialog.findByRole("button", { name: "Parent task" });
+  expect(dialog.queryByRole("textbox", { name: "Date" }) === null).toBe(true);
+  expect(dialog.getByText("2026")).toBeDefined();
+});
+
+test("a delayed save from a Subtask never replaces the parent's detail", async () => {
+  const root = aTask({ title: "Parent task", date: "2026" });
+  let child = aTask({
+    id: aProject("72", "").id,
+    parent_id: root.id,
+    title: "Child task",
+    date: "2030",
+  });
+  let reply = () => {};
+  const pending = new Promise<void>((resolve) => {
+    reply = resolve;
+  });
+  let started = false;
+  let listLoads = 0;
+  api.use(
+    http.get("/api/tasks", () => {
+      listLoads++;
+      return HttpResponse.json([root, child]);
+    }),
+    http.get("/api/tasks/:id", ({ params }) =>
+      HttpResponse.json(params.id === root.id ? root : child),
+    ),
+    http.patch("/api/tasks/:id", async ({ request }) => {
+      const body = (await request.json()) as TaskChanges;
+      started = true;
+      await pending;
+      child = { ...child, date: body.date ?? null };
+      return HttpResponse.json(child);
+    }),
+  );
+  renderAppAt(`/tasks/${child.id}`);
+  const dialog = within(await screen.findByRole("dialog", { name: "Task" }));
+  await userEvent.click(await dialog.findByRole("button", { name: "Edit task date" }));
+  const date = dialog.getByRole("textbox", { name: "Date" });
+  await userEvent.clear(date);
+  await userEvent.type(date, "2031");
+  await userEvent.click(dialog.getByRole("button", { name: "save date" }));
+  try {
+    await waitFor(() => expect(started).toBe(true));
+    await userEvent.click(await dialog.findByRole("link", { name: "Parent task" }));
+    await dialog.findByRole("button", { name: "Parent task" });
+  } finally {
+    reply();
+  }
+  const count = listLoads;
+  await waitFor(() => expect(listLoads).toBeGreaterThan(count));
+  expect(dialog.getByRole("button", { name: "Parent task" })).toBeDefined();
+  expect(dialog.getByText("2026")).toBeDefined();
+});
+
+test("offers a retry for the detail's tree and enables completion after it loads", async () => {
+  const root = aTask({ title: "Parent task", status: "doing" });
+  const child = aTask({ id: aProject("73", "").id, parent_id: root.id, title: "Child task" });
+  let failed = false;
+  api.use(
+    http.get("/api/tasks", ({ request }) => {
+      if (new URL(request.url).searchParams.has("project")) return HttpResponse.json([]);
+      if (!failed) {
+        failed = true;
+        return problem(503, "The Task tree could not load.");
+      }
+      return HttpResponse.json([root, child]);
+    }),
+    http.get("/api/tasks/:id", () => HttpResponse.json(root)),
+  );
+  renderAppAt(`/tasks/${root.id}`);
+  const dialog = within(await screen.findByRole("dialog", { name: "Task" }));
+  expect(await dialog.findByText("The Task tree could not load.", { exact: false })).toBeDefined();
+  const status = dialog.getByRole("checkbox", { name: "Parent task: doing" }) as HTMLButtonElement;
+  expect(status.disabled).toBe(true);
+  await userEvent.click(dialog.getByRole("button", { name: "retry" }));
+  await waitFor(() => expect(status.disabled).toBe(false));
+  await userEvent.click(status);
+  expect(await screen.findByText("Complete its 1 pending subtask too?")).toBeDefined();
+});
+
+test("failed bulk completion preserves an unrelated optimistic Task status", async () => {
+  const root = aTask({ title: "Overdue task", date: "2000-01-01", status: "doing" });
+  const child = aTask({ id: aProject("74", "").id, parent_id: root.id, title: "Undated child" });
+  const independent = aTask({
+    id: aProject("75", "").id,
+    title: "Related work",
+    date: taskDays(new Date()).today,
+  });
+  let finishBulk = () => {};
+  let finishIndependent = () => {};
+  const bulkReply = new Promise<void>((resolve) => {
+    finishBulk = resolve;
+  });
+  const independentReply = new Promise<void>((resolve) => {
+    finishIndependent = resolve;
+  });
+  let listLoads = 0;
+  api.use(
+    http.get("/api/tasks", ({ request }) => {
+      listLoads++;
+      return tasksViewResponse(request, [inbox], [root, child, independent]);
+    }),
+    http.patch("/api/tasks/:id", async ({ params }) => {
+      if (params.id === independent.id) {
+        await independentReply;
+        independent.status = "doing";
+        return HttpResponse.json(independent);
+      }
+      await bulkReply;
+      return problem(503, "The bulk update failed.");
+    }),
+  );
+  renderAppAt("/");
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Overdue task: doing" }));
+  await userEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "all" }),
+  );
+  await userEvent.click(screen.getByRole("checkbox", { name: "Related work: todo" }));
+  await screen.findByRole("checkbox", { name: "Related work: doing" });
+  try {
+    finishBulk();
+    await screen.findByRole("checkbox", { name: "Overdue task: doing" });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(listLoads).toBe(1);
+    expect(screen.getByRole("checkbox", { name: "Related work: doing" })).toBeDefined();
+  } finally {
+    finishBulk();
+    finishIndependent();
+  }
+  await waitFor(() => expect(listLoads).toBeGreaterThan(1));
+  expect(screen.getByRole("checkbox", { name: "Related work: doing" })).toBeDefined();
+});
+
+test("a late date response preserves the new Project and reclassifies the Task", async () => {
+  const { today } = taskDays(new Date());
+  let task = aTask({ title: "Check the roof", date: today });
+  let dateSaved = false;
+  let finishDate = () => {};
+  const delayedDate = new Promise<void>((resolve) => {
+    finishDate = resolve;
+  });
+  api.use(
+    http.get("/api/tasks", ({ request }) => tasksViewResponse(request, [inbox, house], [task])),
+    http.get("/api/tasks/:id", () => HttpResponse.json(task)),
+    http.patch("/api/tasks/:id", async ({ request }) => {
+      const body = (await request.json()) as TaskChanges;
+      if (body.date) {
+        task = { ...task, date: body.date };
+        const saved = task;
+        dateSaved = true;
+        await delayedDate;
+        return HttpResponse.json(saved);
+      }
+      task = { ...task, project_id: body.project_id ?? task.project_id };
+      return HttpResponse.json(task);
+    }),
+  );
+  renderAppAt(`/tasks/${task.id}`);
+  const dialog = within(await screen.findByRole("dialog", { name: "Task" }));
+  await userEvent.click(await dialog.findByRole("button", { name: "Edit task date" }));
+  const date = dialog.getByRole("textbox", { name: "Date" });
+  await userEvent.clear(date);
+  await userEvent.type(date, "9998");
+  await userEvent.click(dialog.getByRole("button", { name: "save date" }));
+  const project = dialog.getByRole("combobox", { name: "Project" });
+  try {
+    await waitFor(() => expect(dateSaved).toBe(true));
+    await userEvent.selectOptions(project, house.id);
+    await within(project).findByRole("option", { name: "House", selected: true });
+  } finally {
+    finishDate();
+  }
+  await dialog.findByRole("button", { name: "Edit task date" });
+  expect(within(project).getByRole("option", { name: "House", selected: true })).toBeDefined();
+
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(await screen.findByRole("tab", { name: "House" }));
+  await screen.findByText("No tasks in this view.");
+  await userEvent.click(screen.getByRole("tab", { name: "Upcoming" }));
+  expect(await screen.findByRole("button", { name: "Check the roof" })).toBeDefined();
 });

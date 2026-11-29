@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Task, type TaskStatus, updateTask } from "../api/generated";
 import { updateTaskMutation } from "../api/generated/@tanstack/react-query.gen";
@@ -13,6 +13,25 @@ import { toast } from "./ui/sonner";
 const checkedState = { todo: false, doing: "indeterminate", done: true } as const;
 const nextStatus: Record<TaskStatus, TaskStatus> = { todo: "doing", doing: "done", done: "todo" };
 const statusMutationKey = ["taskStatus"];
+const pendingStatusRefresh = new WeakMap<QueryClient, Set<string>>();
+
+function refreshAfterStatusChanges(queryClient: QueryClient, ids: string[]) {
+  const queued = pendingStatusRefresh.get(queryClient);
+  if (queued) {
+    for (const id of ids) queued.add(id);
+    return;
+  }
+
+  const changed = new Set(ids);
+  pendingStatusRefresh.set(queryClient, changed);
+  // onSettled runs before the mutation leaves the pending state.
+  const unsubscribe = queryClient.getMutationCache().subscribe(() => {
+    if (queryClient.isMutating({ mutationKey: statusMutationKey }) > 0) return;
+    unsubscribe();
+    pendingStatusRefresh.delete(queryClient);
+    refreshTasks(queryClient, [...changed]);
+  });
+}
 
 function useTaskStatus(task: Task) {
   const queryClient = useQueryClient();
@@ -35,10 +54,7 @@ function useTaskStatus(task: Task) {
       if (!isUnauthorized(error))
         toast.error("Couldn't update task.", { description: describeError(error) });
     },
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey: statusMutationKey }) > 1) return;
-      refreshTasks(queryClient, [task.id]);
-    },
+    onSettled: () => refreshAfterStatusChanges(queryClient, [task.id]),
   });
 }
 
@@ -63,8 +79,10 @@ function useCompleteTasks() {
     },
     onSuccess: (saved, tasks) => {
       const completions: Completion[] = tasks.map((task, index) => ({ task, saved: saved[index] }));
-      for (const { task, saved } of completions)
-        patchCachedTasks(queryClient, [task.id], saved ?? task);
+      for (const { task, saved } of completions) {
+        const { status, updated_at } = saved ?? task;
+        patchCachedTasks(queryClient, [task.id], { status, updated_at });
+      }
       const failed = completions.filter(({ saved }) => !saved).map(({ task }) => task.title);
       if (failed.length > 0)
         toast.error("Couldn't complete every task.", {
@@ -72,12 +90,14 @@ function useCompleteTasks() {
         });
     },
     onError: (error, tasks) => {
-      for (const task of tasks) patchCachedTasks(queryClient, [task.id], task);
+      for (const { id, status, updated_at } of tasks) {
+        patchCachedTasks(queryClient, [id], { status, updated_at });
+      }
       if (!isUnauthorized(error))
         toast.error("Couldn't complete the tasks.", { description: describeError(error) });
     },
     onSettled: (_data, _error, tasks) =>
-      refreshTasks(
+      refreshAfterStatusChanges(
         queryClient,
         tasks.map(({ id }) => id),
       ),
