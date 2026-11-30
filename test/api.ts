@@ -5,6 +5,7 @@ import type {
   CalendarConnection,
   CalendarEvent,
   CalendarOccurrence,
+  CalendarOccurrenceList,
   ContractVersionProblem,
   Device,
   Note,
@@ -35,6 +36,10 @@ export const api = setupServer(
   http.get("/api/projects", () => HttpResponse.json([inbox])),
   http.get("/api/notebooks", () => HttpResponse.json([] satisfies Notebook[])),
   http.get("/api/calendar/connection", () => HttpResponse.json(aCalendarConnection())),
+  http.get("/api/calendars", () => HttpResponse.json([] satisfies Calendar[])),
+  http.get("/api/calendar/occurrences", () =>
+    HttpResponse.json({ occurrences: [], incomplete: false } satisfies CalendarOccurrenceList),
+  ),
   http.get("/api/weather/stays", () => HttpResponse.json([] satisfies WeatherStay[])),
   http.get("/api/weather/days/today", () => HttpResponse.json(aWeatherDay({}))),
 );

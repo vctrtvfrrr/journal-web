@@ -4,8 +4,9 @@ import { ModulePage } from "../module-page";
 import { AgendaStatus } from "./agenda-status";
 
 export { Settings } from "./settings";
+export { Widget } from "./widget";
 
-export function Widget() {
+function ConnectionStatus() {
   const connection = useCalendarConnection();
   if (connection.isPending) return <p role="status">Loading Google Calendar connection...</p>;
   if (connection.isError)
@@ -16,7 +17,7 @@ export function Widget() {
 export function Page() {
   return (
     <ModulePage title="Agenda" demo={false} settingsHref="/agenda/settings">
-      <Widget />
+      <ConnectionStatus />
     </ModulePage>
   );
 }

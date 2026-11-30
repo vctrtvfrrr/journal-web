@@ -160,16 +160,14 @@ test("the Agenda page and widget have no demo badge and link to the connection s
 });
 
 test("the Agenda page and widget announce the initial import", async () => {
+  const importing = connectedCalendar({
+    sync_in_progress: true,
+    has_local_snapshot: false,
+    last_synced_at: null,
+  });
   api.use(
-    http.get("/api/calendar/connection", () =>
-      HttpResponse.json(
-        connectedCalendar({
-          sync_in_progress: true,
-          has_local_snapshot: false,
-          last_synced_at: null,
-        }),
-      ),
-    ),
+    http.get("/api/calendar/connection", () => HttpResponse.json(importing)),
+    http.post("/api/calendar/sync", () => HttpResponse.json(importing, { status: 202 })),
   );
   renderAppAt("/agenda");
 
@@ -191,9 +189,13 @@ test("the Agenda page and widget offer to retry a failed initial import", async 
     sync_in_progress: true,
   });
   let connection = failed;
+  let requested = false;
+  let canRetry = false;
   api.use(
     http.get("/api/calendar/connection", () => HttpResponse.json(connection)),
     http.post("/api/calendar/sync", () => {
+      requested = true;
+      if (!canRetry) return HttpResponse.json(failed);
       connection = importing;
       return HttpResponse.json(importing, { status: 202 });
     }),
@@ -203,6 +205,8 @@ test("the Agenda page and widget offer to retry a failed initial import", async 
   const [page, widget] = await agendaSurfaces();
   expect(await page.findByText("Couldn't import your calendars.")).toBeDefined();
   expect(await widget.findByText("Couldn't import your calendars.")).toBeDefined();
+  await waitFor(() => expect(requested).toBe(true));
+  canRetry = true;
   await userEvent.click(page.getByRole("button", { name: "Retry" }));
   expect(await page.findByText("Importing your calendars…")).toBeDefined();
   expect(await widget.findByText("Importing your calendars…")).toBeDefined();
