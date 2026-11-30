@@ -1,5 +1,1 @@
-import { days } from "./agenda";
-
-const [time, title] = days[0].events[1];
-
-export const nextEvent = { text: `${time} ${title}`, label: `${title} at ${time}` };
+export const nextEvent = { text: "14:30 Dentist", label: "Dentist at 14:30" };

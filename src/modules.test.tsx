@@ -9,15 +9,12 @@ beforeEach(() => {
   api.use(http.get("/api/devices/current", () => HttpResponse.json(device)));
 });
 
-test.each(["Agenda", "Finance", "Rhythms"])(
-  "opens the %s demo page at its own URL",
-  async (title) => {
-    renderAppAt(`/${title.toLowerCase()}`);
+test.each(["Finance", "Rhythms"])("opens the %s demo page at its own URL", async (title) => {
+  renderAppAt(`/${title.toLowerCase()}`);
 
-    const page = await screen.findByRole("region", { name: title });
-    expect(within(page).getByLabelText("Demo content")).toBeDefined();
-  },
-);
+  const page = await screen.findByRole("region", { name: title });
+  expect(within(page).getByLabelText("Demo content")).toBeDefined();
+});
 
 test("the finance quick add saves nothing and says it is a demo", async () => {
   renderAppAt("/finance");

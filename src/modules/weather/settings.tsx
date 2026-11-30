@@ -13,10 +13,10 @@ import {
   type CurrentStays,
 } from "../../lib/weather";
 import { ModulePage } from "../module-page";
+import { Section } from "../section";
 import { CityHistory } from "./city-history";
 import { CitySearch } from "./city-search";
 import { CitySuggestion } from "./city-suggestion";
-import { Section } from "./section";
 
 function CurrentCity({ current, pending }: CurrentStays) {
   const change = useChangeWeatherCity();

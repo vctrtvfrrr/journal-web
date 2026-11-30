@@ -1,6 +1,10 @@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type {
+  Calendar,
+  CalendarConnection,
+  CalendarEvent,
+  CalendarOccurrence,
   ContractVersionProblem,
   Device,
   Note,
@@ -30,6 +34,7 @@ export const api = setupServer(
   http.get("/api/notes", () => HttpResponse.json([] satisfies Note[])),
   http.get("/api/projects", () => HttpResponse.json([inbox])),
   http.get("/api/notebooks", () => HttpResponse.json([] satisfies Notebook[])),
+  http.get("/api/calendar/connection", () => HttpResponse.json(aCalendarConnection())),
   http.get("/api/weather/stays", () => HttpResponse.json([] satisfies WeatherStay[])),
   http.get("/api/weather/days/today", () => HttpResponse.json(aWeatherDay({}))),
 );
@@ -266,4 +271,57 @@ export function aWeatherDay({
     current_hour: currentHour === null ? null : hours[currentHour].start,
     hours,
   };
+}
+
+export function aCalendarConnection(overrides: Partial<CalendarConnection> = {}) {
+  return {
+    status: "not_connected",
+    account_email: null,
+    sync_in_progress: false,
+    has_local_snapshot: false,
+    last_synced_at: null,
+    last_sync_error: null,
+    ...overrides,
+  } satisfies CalendarConnection;
+}
+
+export function aCalendar(overrides: Partial<Calendar> = {}) {
+  return {
+    id: "0193b3a0-0000-7000-8000-000000000021",
+    name: "Personal",
+    color: "#4285f4",
+    writable: true,
+    primary: true,
+    ...overrides,
+  } satisfies Calendar;
+}
+
+export function anOccurrence(overrides: Partial<CalendarOccurrence> = {}) {
+  return {
+    event_id: "0193b3a0-0000-7000-8000-000000000022",
+    occurrence_start: null,
+    calendar_id: aCalendar().id,
+    title: "Coffee",
+    location: null,
+    period: {
+      all_day: false,
+      start: "2026-11-30T13:00:00Z",
+      end: "2026-11-30T14:00:00Z",
+      time_zone: "UTC",
+    },
+    ...overrides,
+  } satisfies CalendarOccurrence;
+}
+
+export function aCalendarEvent(overrides: Partial<CalendarEvent> = {}) {
+  return {
+    ...anOccurrence(),
+    description: null,
+    html_link: null,
+    version: "event-version",
+    can_edit: true,
+    can_delete: true,
+    series: null,
+    ...overrides,
+  } satisfies CalendarEvent;
 }

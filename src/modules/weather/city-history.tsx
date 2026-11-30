@@ -12,8 +12,8 @@ import {
   useCorrectWeatherCity,
   type CurrentStays,
 } from "../../lib/weather";
+import { Section } from "../section";
 import { CitySearch } from "./city-search";
-import { Section } from "./section";
 
 const HOUR = 3_600_000;
 const FIRST_CORRECTABLE_HOUR = Date.UTC(2017, 0, 1);

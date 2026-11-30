@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import * as agenda from "./demo/agenda";
+import * as agenda from "./agenda/module";
 import * as finance from "./demo/finance";
 import * as rhythms from "./demo/rhythms";
 import * as weather from "./weather/module";
@@ -25,7 +25,7 @@ export type ModuleSettingsHref = NonNullable<ReturnType<typeof settingsHref>>;
 
 export const MODULES: readonly DashboardModule[] = [
   { id: "weather", title: "Weather", column: "left", demo: false, ...weather },
-  { id: "agenda", title: "Agenda", column: "left", demo: true, ...agenda },
+  { id: "agenda", title: "Agenda", column: "left", demo: false, ...agenda },
   { id: "finance", title: "Finance", column: "right", demo: true, ...finance },
   { id: "rhythms", title: "Rhythms", column: "right", demo: true, ...rhythms },
 ];
