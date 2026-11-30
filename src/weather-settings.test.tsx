@@ -107,7 +107,7 @@ test("with a city, the widget does not ask to set up Weather", async () => {
   renderAppAt("/");
 
   const left = within(await screen.findByRole("complementary", { name: "Left sidebar" }));
-  await waitFor(() => expect(left.getAllByText(/°/).length).toBeGreaterThan(0));
+  expect(await left.findByRole("list", { name: "Weather by hour" })).toBeDefined();
   expect(left.queryByRole("link", { name: "Set up Weather" })).toBeNull();
 });
 

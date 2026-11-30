@@ -24,7 +24,7 @@ export function settingsHref(module: DashboardModule) {
 export type ModuleSettingsHref = NonNullable<ReturnType<typeof settingsHref>>;
 
 export const MODULES: readonly DashboardModule[] = [
-  { id: "weather", title: "Weather", column: "left", demo: true, ...weather },
+  { id: "weather", title: "Weather", column: "left", demo: false, ...weather },
   { id: "agenda", title: "Agenda", column: "left", demo: true, ...agenda },
   { id: "finance", title: "Finance", column: "right", demo: true, ...finance },
   { id: "rhythms", title: "Rhythms", column: "right", demo: true, ...rhythms },

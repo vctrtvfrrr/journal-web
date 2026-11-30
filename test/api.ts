@@ -10,6 +10,8 @@ import type {
   Task,
   ValidationProblem,
   WeatherCity,
+  WeatherDay,
+  WeatherHour,
   WeatherStay,
 } from "../src/api/generated";
 import { INBOX_ID } from "../src/lib/projects";
@@ -29,6 +31,7 @@ export const api = setupServer(
   http.get("/api/projects", () => HttpResponse.json([inbox])),
   http.get("/api/notebooks", () => HttpResponse.json([] satisfies Notebook[])),
   http.get("/api/weather/stays", () => HttpResponse.json([] satisfies WeatherStay[])),
+  http.get("/api/weather/days/today", () => HttpResponse.json(aWeatherDay({}))),
 );
 const useHandlers = api.use.bind(api);
 api.use = (...handlers) => useHandlers(requireContractVersion, ...handlers);
@@ -208,5 +211,59 @@ export function aWeatherCity(
     longitude: -48.85,
     time_zone: "America/Sao_Paulo",
     ...overrides,
+  };
+}
+
+export const joinville = aWeatherCity("301", "Joinville");
+
+const HOUR = 3_600_000;
+
+export function aWeatherHour(start: Date, city: WeatherCity | null): WeatherHour {
+  return {
+    start: start.toISOString(),
+    end: new Date(start.getTime() + HOUR).toISOString(),
+    city,
+    status: city && "forecast",
+    values: city && {
+      temperature_c: 20,
+      apparent_temperature_c: 21,
+      weather_code: 3,
+      precipitation_mm: 0,
+      precipitation_probability_pct: 10,
+      wind_speed_kmh: 8,
+      relative_humidity_pct: 80,
+    },
+  };
+}
+
+// A day of `hourCount` hours from `start`, all in `city`; `currentHour` is an index into them.
+export function aWeatherDay({
+  date = "2026-11-30",
+  start = "2026-11-30T00:00:00Z",
+  timeZone = "UTC",
+  hourCount = 24,
+  currentHour = 0,
+  city = null,
+  hour = (weatherHour) => weatherHour,
+}: {
+  date?: string;
+  start?: string;
+  timeZone?: string;
+  hourCount?: number;
+  currentHour?: number | null;
+  city?: WeatherCity | null;
+  hour?: (weatherHour: WeatherHour, index: number) => WeatherHour;
+}): WeatherDay {
+  const first = new Date(start).getTime();
+  const hours = Array.from({ length: hourCount }, (_, index) =>
+    hour(aWeatherHour(new Date(first + index * HOUR), city), index),
+  );
+  return {
+    date,
+    time_zone: timeZone,
+    start,
+    end: new Date(first + hourCount * HOUR).toISOString(),
+    current_hour: currentHour === null ? null : hours[currentHour].start,
+    hours,
   };
 }

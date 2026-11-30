@@ -1,11 +1,10 @@
 import { ModulePage } from "../module-page";
 import { DemoRow } from "./demo-row";
 
-export const now = {
+const now = {
   place: "São Paulo",
   icon: "☀",
   temperature: 24,
-  rainFrom: "18:00",
   summary: "Sunny, rain from 18:00",
 };
 
@@ -24,10 +23,10 @@ const hours = [
   ["23", "☁", 19],
 ] as const;
 
-function Hours({ count }: { count: number }) {
+function Hours() {
   return (
     <ol className="flex justify-between text-center text-xs text-muted-foreground">
-      {hours.slice(0, count).map(([hour, icon, temperature]) => (
+      {hours.map(([hour, icon, temperature]) => (
         <li key={hour}>
           {hour}
           <br />
@@ -38,18 +37,6 @@ function Hours({ count }: { count: number }) {
   );
 }
 
-export function Widget() {
-  return (
-    <div className="grid gap-1">
-      <p>
-        <span aria-hidden>{now.icon}</span> {now.temperature}° {now.place}{" "}
-        <span className="text-muted-foreground">→ ☂ {now.rainFrom}</span>
-      </p>
-      <Hours count={6} />
-    </div>
-  );
-}
-
 export function Page() {
   return (
     <ModulePage title="Weather" demo settingsHref="/weather/settings">
@@ -57,7 +44,7 @@ export function Page() {
         <span aria-hidden>{now.icon}</span> {now.temperature}° · {now.place}
       </p>
       <p className="text-muted-foreground">{now.summary}</p>
-      <Hours count={hours.length} />
+      <Hours />
       <ul>
         {hours.map(([hour, icon, temperature]) => (
           <DemoRow key={hour}>
