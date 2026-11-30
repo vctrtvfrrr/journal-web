@@ -148,8 +148,11 @@ test("choosing a city schedules the change for the next hour", async () => {
 
   const panel = await settingsPanel();
   await userEvent.type(panel.getByRole("searchbox", { name: "Search a city" }), "São");
+  // Polling the whole panel for a named button scans the ~720 grid buttons on every check, which
+  // starves the search debounce on slow runners. Wait for the results list instead.
+  const results = within(await panel.findByRole("list", { name: "Cities" }));
   await userEvent.click(
-    await panel.findByRole("button", { name: "São José, Rio Grande do Sul, Brazil" }),
+    results.getByRole("button", { name: "São José, Rio Grande do Sul, Brazil" }),
   );
 
   expect(await panel.findByText(/Changes to São José, Rio Grande do Sul at 16:00/)).toBeDefined();
