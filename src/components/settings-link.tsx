@@ -15,7 +15,6 @@ export function SettingsLink({
   return (
     <Link
       to={to}
-      search={(previous) => previous}
       aria-label={`${title} settings`}
       title={`${title} settings`}
       className={cn("font-normal", className)}

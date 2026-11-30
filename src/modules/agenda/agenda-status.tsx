@@ -23,7 +23,6 @@ function SettingsLink({ children }: { children: string }) {
   return (
     <Link
       to="/agenda/settings"
-      search={(previous) => previous}
       className="text-accent-ink underline decoration-dashed underline-offset-4 hover:decoration-solid"
     >
       {children}

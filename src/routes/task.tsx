@@ -221,7 +221,6 @@ function ParentTrail({ parents }: { parents: Task[] }) {
           <Link
             to="/tasks/$taskId"
             params={{ taskId: parent.id }}
-            search={(previous) => previous}
             className="wrap-anywhere text-muted-foreground hover:text-accent-ink"
           >
             {parent.title}

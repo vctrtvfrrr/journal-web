@@ -11,6 +11,7 @@ import {
   authorizeCalendarConnectionMutation,
   deleteCalendarConnectionMutation,
   getCalendarConnectionOptions,
+  getCalendarEventOptions,
   listCalendarOccurrencesOptions,
   listCalendarsOptions,
   syncCalendarsMutation,
@@ -137,6 +138,17 @@ export function useAgendaClock() {
     };
   }, []);
   return now;
+}
+
+export function useCalendarEvent(eventId: string | undefined, occurrenceStart: string | null) {
+  return useQuery({
+    ...getCalendarEventOptions({
+      path: { id: eventId ?? "" },
+      query: occurrenceStart ? { occurrence_start: occurrenceStart } : undefined,
+    }),
+    enabled: eventId !== undefined,
+    meta: { handledByRoute: true },
+  });
 }
 
 export function useCalendars() {

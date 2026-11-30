@@ -18,6 +18,7 @@ import {
 } from "../../lib/agenda-dates";
 import { cn } from "../../lib/utils";
 import { AgendaStatus } from "./agenda-status";
+import { useOpenOccurrence } from "./open-event";
 
 type OpenOccurrence = (occurrence: CalendarOccurrence) => void;
 
@@ -41,7 +42,7 @@ function ScheduleEvent({
   occurrence: CalendarOccurrence;
   timeZone: string;
   color?: string;
-  onOpen?: OpenOccurrence;
+  onOpen: OpenOccurrence;
 }) {
   const { period, title } = occurrence;
   const time = formatTimeRange(period, timeZone);
@@ -51,8 +52,10 @@ function ScheduleEvent({
       type="button"
       aria-label={`${title}, ${time}`}
       title={title}
-      disabled={!onOpen}
-      onClick={() => onOpen?.(occurrence)}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        onOpen(occurrence);
+      }}
       style={{ "--calendar-color": color ?? "var(--border-strong)" } as CSSProperties}
       className={cn(
         "grid min-w-0 border-l-[3px] border-l-(--calendar-color) px-[1ch] py-0.5 text-left",
@@ -69,6 +72,7 @@ function ScheduleEvent({
 }
 
 export function Widget({ onOpen }: { onOpen?: OpenOccurrence } = {}) {
+  const openOccurrence = useOpenOccurrence();
   const now = useAgendaClock();
   const timeZone = browserTimeZone();
   const today = todayIn(timeZone, now);
@@ -96,7 +100,7 @@ export function Widget({ onOpen }: { onOpen?: OpenOccurrence } = {}) {
       occurrence={occurrence}
       timeZone={timeZone}
       color={colors.get(occurrence.calendar_id)}
-      onOpen={onOpen}
+      onOpen={onOpen ?? openOccurrence}
     />
   );
 

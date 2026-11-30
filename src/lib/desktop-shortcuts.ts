@@ -41,7 +41,7 @@ export function useDesktopShortcuts({
     panelFocus?.request(panel);
     const module = MODULES.find(({ id }) => id === panel);
     if (module && !sidebars.isOpen(module.column)) sidebars.setOpen(module.column, true);
-    if (!module && activeModule) void navigate({ to: "/", search: (previous) => previous });
+    if (!module && activeModule) void navigate({ to: "/" });
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

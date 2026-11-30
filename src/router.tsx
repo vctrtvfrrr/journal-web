@@ -10,6 +10,7 @@ import {
   type RouterHistory,
   stringifySearchWith,
 } from "@tanstack/react-router";
+import { zOccurrenceStart, zUuidv7 } from "./api/generated/zod.gen";
 import { isAgendaMonth } from "./lib/agenda-dates";
 import { hasSession } from "./lib/session";
 import { AgendaPage } from "./modules/agenda/page";
@@ -20,6 +21,10 @@ import { HomePage } from "./routes/home";
 import { LoginPage } from "./routes/login";
 import { NotePage } from "./routes/note";
 import { TaskPage } from "./routes/task";
+
+type AgendaEventSearch = { occurrence_start?: string };
+type HomeSearch = ReturnType<typeof validateTimelineSearch> &
+  AgendaEventSearch & { event?: string };
 
 type RouterContext = { queryClient: QueryClient };
 
@@ -40,7 +45,11 @@ const loginRoute = createRoute({
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "home",
-  validateSearch: validateTimelineSearch,
+  validateSearch: (search: Record<string, unknown>): HomeSearch => ({
+    ...validateTimelineSearch(search),
+    event: zUuidv7.safeParse(search.event).data,
+    occurrence_start: zOccurrenceStart.safeParse(search.occurrence_start).data,
+  }),
   search: { middlewares: [retainSearchParams([...TIMELINE_SEARCH_KEYS])] },
   beforeLoad: async ({ context }) => {
     if (!(await hasSession(context.queryClient))) throw redirect({ to: "/login" });
@@ -73,6 +82,14 @@ const agendaRoute = createRoute({
     month: isAgendaMonth(month) ? month : undefined,
   }),
   component: AgendaPage,
+});
+
+export const agendaEventRoute = createRoute({
+  getParentRoute: () => agendaRoute,
+  path: "events/$eventId",
+  validateSearch: (search: Record<string, unknown>): AgendaEventSearch => ({
+    occurrence_start: zOccurrenceStart.safeParse(search.occurrence_start).data,
+  }),
 });
 
 const moduleRoutes = MODULES.flatMap(({ id, Page }) =>
@@ -109,7 +126,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
         taskListRoute,
         taskRoute,
         noteRoute,
-        agendaRoute,
+        agendaRoute.addChildren([agendaEventRoute]),
         ...moduleRoutes,
         ...moduleSettingsRoutes,
       ]),

@@ -26,7 +26,10 @@ export function MonthEvent({
       type="button"
       title={label}
       disabled={!onOpen}
-      onClick={() => onOpen?.(occurrence)}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        onOpen?.(occurrence);
+      }}
       style={{ "--calendar-color": color ?? "var(--border-strong)" } as CSSProperties}
       className={cn(
         "block w-full px-1 text-left enabled:cursor-pointer enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",

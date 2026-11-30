@@ -1,6 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { ListNotesData, PartialDateBound } from "../api/generated";
 import { zListNotesQuery, zPartialDateBound } from "../api/generated/zod.gen";
+import { agendaEventMask } from "../modules/agenda/open-event";
 
 export type TimelineFilters = Pick<ListNotesData["query"], "q" | "from" | "to">;
 type TimelineSearch = TimelineFilters & { anchor?: PartialDateBound };
@@ -34,16 +35,17 @@ function useTimelineSearch() {
     void navigate({
       to: ".",
       search: (current) => ({ ...current, ...changes }),
+      mask: search.event ? agendaEventMask(search.event, search.occurrence_start) : undefined,
       replace: true,
     });
   return [search, changeSearch] as const;
 }
 
 export function useTimelineFilters() {
-  const [{ anchor: _, ...filters }, changeSearch] = useTimelineSearch();
+  const [{ q, from, to }, changeSearch] = useTimelineSearch();
   const applyFilters = (changes: TimelineFilters) =>
     changeSearch({ ...changes, anchor: undefined });
-  return [filters, applyFilters] as const;
+  return [{ q, from, to }, applyFilters] as const;
 }
 
 export function useTimelineAnchor() {

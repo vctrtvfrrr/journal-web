@@ -18,6 +18,7 @@ import { RevealNoteProvider, useRevealNote } from "../lib/reveal-note";
 import { useStoredState } from "../lib/stored-state";
 import { useSidebars } from "../lib/sidebars";
 import { useMediaQuery } from "../lib/use-media-query";
+import { AgendaEventOverlay } from "../modules/agenda/event-dialog";
 import type { DashboardModule } from "../modules/registry";
 import { useActiveModule } from "../modules/use-active-module";
 
@@ -47,19 +48,13 @@ function ModuleBreadcrumb({ module, compact }: { module: DashboardModule; compac
   const subpage = useSubpage();
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-[1ch] px-[1ch]">
-      <Link
-        to="/"
-        search={(previous) => previous}
-        aria-label={compact ? "Back" : "Back to Tasks & Notes"}
-      >
+      <Link to="/" aria-label={compact ? "Back" : "Back to Tasks & Notes"}>
         {compact ? "←" : "← Tasks & Notes"}
       </Link>
       {!compact && <span aria-hidden>/</span>}
       {subpage ? (
         <>
-          <Link to={`/${module.id}`} search={(previous) => previous}>
-            {module.title}
-          </Link>
+          <Link to={`/${module.id}`}>{module.title}</Link>
           <span aria-hidden>/</span>
           <span>{subpage}</span>
         </>
@@ -89,7 +84,7 @@ function MobileHome() {
 
   const chooseView = (next: string) => {
     setView(mobileViews.find((name) => name === next) ?? "tasks");
-    if (active) void navigate({ to: "/", search: (previous) => previous });
+    if (active) void navigate({ to: "/" });
   };
 
   return (
@@ -190,6 +185,7 @@ export function HomePage() {
           ) : (
             <MobileHome />
           )}
+          <AgendaEventOverlay />
         </TasksPanelProvider>
       </NotesSearchProvider>
     </RevealNoteProvider>

@@ -15,7 +15,6 @@ export function Widget() {
     return (
       <Link
         to="/weather/settings"
-        search={(previous) => previous}
         className="text-accent-ink underline decoration-dashed underline-offset-4 hover:decoration-solid"
       >
         Set up Weather

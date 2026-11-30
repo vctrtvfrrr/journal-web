@@ -198,7 +198,6 @@ export function SectionHeader({
       {section.moduleHref && (
         <Link
           to={section.moduleHref}
-          search={(previous) => previous}
           aria-label={`Open ${section.title}`}
           aria-current={section.active ? "page" : undefined}
           className="font-normal"

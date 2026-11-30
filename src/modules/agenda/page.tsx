@@ -1,11 +1,13 @@
-import { getRouteApi, Outlet } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { zUuidv7 } from "../../api/generated/zod.gen";
 import { LoadError } from "../../components/load-error";
 import { Button } from "../../components/ui/button";
 import {
   groupByDay,
   useAgendaClock,
+  useCalendarEvent,
   useCalendars,
   useOccurrences,
   useSyncOnMount,
@@ -18,15 +20,19 @@ import {
   monthOf,
   shiftMonth,
   todayIn,
+  wallClock,
   type CivilDate,
   type MonthKey,
 } from "../../lib/agenda-dates";
 import { ModulePage } from "../module-page";
 import { AgendaStatus } from "./agenda-status";
+import { EventDialog } from "./event-dialog";
 import type { OpenOccurrence } from "./month-event";
 import { MonthGrid } from "./month-grid";
+import { useOpenOccurrence } from "./open-event";
 
 const route = getRouteApi("/home/agenda");
+const eventRoute = getRouteApi("/home/agenda/events/$eventId");
 const monthFormat = new Intl.DateTimeFormat("en-US", {
   month: "long",
   year: "numeric",
@@ -46,7 +52,23 @@ export function AgendaPage({
   const timeZone = browserTimeZone();
   const today = todayIn(timeZone, now);
   const currentMonth = monthOf(today);
-  const month = route.useSearch().month ?? currentMonth;
+  const selectedMonth = route.useSearch().month;
+  const directEvent = eventRoute.useMatch({ shouldThrow: false });
+  const occurrenceStart = directEvent?.search.occurrence_start ?? null;
+  const { data: detail } = useCalendarEvent(
+    zUuidv7.safeParse(directEvent?.params.eventId).data,
+    occurrenceStart,
+  );
+  const start = detail?.period.start ?? occurrenceStart;
+  const eventMonth =
+    start && monthOf(start.length === 10 ? start : wallClock(start, timeZone).date);
+  const month = directEvent
+    ? isAgendaMonth(eventMonth)
+      ? eventMonth
+      : currentMonth
+    : (selectedMonth ?? currentMonth);
+  const monthHeading = useRef<HTMLHeadingElement>(null);
+  const openOccurrence = useOpenOccurrence();
   const navigate = route.useNavigate();
   const goToMonth = (target: MonthKey) =>
     void navigate({ to: "/agenda", search: { month: target } });
@@ -82,7 +104,9 @@ export function AgendaPage({
         >
           <ChevronLeft />
         </Button>
-        <h3 className="min-w-[15ch] text-center font-bold">{label}</h3>
+        <h3 ref={monthHeading} tabIndex={-1} className="min-w-[15ch] text-center font-bold">
+          {label}
+        </h3>
         <Button
           type="button"
           variant="outline"
@@ -124,10 +148,18 @@ export function AgendaPage({
         schedule={schedule}
         timeZone={timeZone}
         colors={colors}
-        onOpenEvent={onOpenEvent}
+        onOpenEvent={onOpenEvent ?? openOccurrence}
         onCreateOn={onCreateOn}
       />
-      <Outlet />
+      {directEvent && (
+        <EventDialog
+          key={`${directEvent.params.eventId}:${occurrenceStart ?? ""}`}
+          eventId={directEvent.params.eventId}
+          occurrenceStart={occurrenceStart}
+          onClose={(replace) => void navigate({ to: "/agenda", search: { month }, replace })}
+          returnFocus={() => monthHeading.current?.focus()}
+        />
+      )}
     </ModulePage>
   );
 }
