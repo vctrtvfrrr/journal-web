@@ -1,27 +1,45 @@
 import type { WeatherDay } from "../api/generated";
-import { DemoBadge } from "../modules/demo-badge";
-import { nextEvent } from "../modules/demo/today";
+import { useAgendaClock, useCalendarConnection, useOccurrences } from "../lib/agenda";
+import { addDays, browserTimeZone, todayIn, wallClock } from "../lib/agenda-dates";
 import { conditionOf, currentHourOf, useWeatherToday } from "../modules/weather/today";
 
 export function DaySummary({ onOpen }: { onOpen: () => void }) {
   const day = useWeatherToday().data;
   const weather = day && weatherNow(day);
-  const text = [weather?.text, nextEvent.text].filter(Boolean).join(" · ");
-  const label = [weather?.label, nextEvent.label].filter(Boolean).join(", ");
+  const event = useNextEvent();
+  const text = [weather?.text, event?.text].filter(Boolean).join(" · ");
+  const label = [weather?.label, event?.label].filter(Boolean).join(", ");
   return (
     <button
       type="button"
-      aria-label={`Today at a glance: ${label}`}
+      aria-label={label ? `Today at a glance: ${label}` : "Today at a glance"}
       className="mb-2 flex w-full min-w-0 items-center gap-[1ch] border-b border-border pb-1 text-left text-xs"
       onClick={onOpen}
     >
       {weather?.icon && <span aria-hidden>{weather.icon}</span>}
       <span className="truncate">{text}</span>
-      <span className="ml-auto">
-        <DemoBadge />
-      </span>
     </button>
   );
+}
+
+function useNextEvent() {
+  const timeZone = browserTimeZone();
+  const now = useAgendaClock();
+  const today = todayIn(timeZone, now);
+  const tomorrow = addDays(today, 1);
+  const status = useCalendarConnection().data?.status;
+  const { data, isPlaceholderData } = useOccurrences(today, addDays(today, 2), timeZone);
+  if ((status !== "connected" && status !== "revoked") || isPlaceholderData) return;
+
+  // The API orders timed Occurrences by their start within each visible day.
+  for (const { period, title } of data?.occurrences ?? []) {
+    if (period.all_day || Date.parse(period.start) <= now.getTime()) continue;
+    const { date, time } = wallClock(period.start, timeZone);
+    if (date === today) return { text: `${time} ${title}`, label: `${title} at ${time}` };
+    if (date === tomorrow) {
+      return { text: `Tomorrow ${time} ${title}`, label: `${title} tomorrow at ${time}` };
+    }
+  }
 }
 
 function weatherNow(day: WeatherDay) {
