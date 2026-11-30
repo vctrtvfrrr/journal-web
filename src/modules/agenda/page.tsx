@@ -1,0 +1,133 @@
+import { getRouteApi, Outlet } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useMemo } from "react";
+import { LoadError } from "../../components/load-error";
+import { Button } from "../../components/ui/button";
+import {
+  groupByDay,
+  useAgendaClock,
+  useCalendars,
+  useOccurrences,
+  useSyncOnMount,
+} from "../../lib/agenda";
+import {
+  addDays,
+  browserTimeZone,
+  isAgendaMonth,
+  monthGrid,
+  monthOf,
+  shiftMonth,
+  todayIn,
+  type CivilDate,
+  type MonthKey,
+} from "../../lib/agenda-dates";
+import { ModulePage } from "../module-page";
+import { AgendaStatus } from "./agenda-status";
+import type { OpenOccurrence } from "./month-event";
+import { MonthGrid } from "./month-grid";
+
+const route = getRouteApi("/home/agenda");
+const monthFormat = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function AgendaPage({
+  onOpenEvent,
+  onCreate,
+  onCreateOn,
+}: {
+  onOpenEvent?: OpenOccurrence;
+  onCreate?: () => void;
+  onCreateOn?: (date: CivilDate) => void;
+} = {}) {
+  const now = useAgendaClock();
+  const timeZone = browserTimeZone();
+  const today = todayIn(timeZone, now);
+  const currentMonth = monthOf(today);
+  const month = route.useSearch().month ?? currentMonth;
+  const navigate = route.useNavigate();
+  const goToMonth = (target: MonthKey) =>
+    void navigate({ to: "/agenda", search: { month: target } });
+  const previous = shiftMonth(month, -1);
+  const next = shiftMonth(month, 1);
+  const label = monthFormat.format(new Date(`${month}-01`));
+  const days = useMemo(() => monthGrid(month), [month]);
+  const connection = useSyncOnMount();
+  const occurrences = useOccurrences(days[0], addDays(days[41], 1), timeZone);
+  const monthResults = occurrences.isPlaceholderData ? undefined : occurrences.data;
+  const calendars = useCalendars();
+  const status = connection.data?.status;
+  const visibleOccurrences =
+    status === "not_connected" || status === "not_configured"
+      ? undefined
+      : monthResults?.occurrences;
+  const schedule = useMemo(
+    () => groupByDay(visibleOccurrences ?? [], days, timeZone),
+    [visibleOccurrences, days, timeZone],
+  );
+  const colors = new Map(calendars.data?.map(({ id, color }) => [id, color]));
+
+  return (
+    <ModulePage title="Agenda" demo={false} settingsHref="/agenda/settings">
+      <div className="flex flex-wrap items-center gap-[1ch]">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label="Previous month"
+          disabled={!isAgendaMonth(previous)}
+          onClick={() => goToMonth(previous)}
+        >
+          <ChevronLeft />
+        </Button>
+        <h3 className="min-w-[15ch] text-center font-bold">{label}</h3>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label="Next month"
+          disabled={!isAgendaMonth(next)}
+          onClick={() => goToMonth(next)}
+        >
+          <ChevronRight />
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => goToMonth(currentMonth)}>
+          Today
+        </Button>
+        <Button type="button" size="sm" className="ml-auto" disabled={!onCreate} onClick={onCreate}>
+          <Plus />
+          New event
+        </Button>
+      </div>
+      {connection.isPending && <p role="status">Loading Google Calendar connection...</p>}
+      {connection.isError && (
+        <LoadError error={connection.error} onRetry={() => void connection.refetch()} />
+      )}
+      {connection.data && (
+        <AgendaStatus connection={connection.data} incomplete={monthResults?.incomplete} />
+      )}
+      {(occurrences.isPending || occurrences.isPlaceholderData) && (
+        <p role="status">Loading events...</p>
+      )}
+      {occurrences.isError && (
+        <LoadError error={occurrences.error} onRetry={() => void occurrences.refetch()} />
+      )}
+      {calendars.isError && (
+        <LoadError error={calendars.error} onRetry={() => void calendars.refetch()} />
+      )}
+      <MonthGrid
+        month={month}
+        label={label}
+        today={today}
+        schedule={schedule}
+        timeZone={timeZone}
+        colors={colors}
+        onOpenEvent={onOpenEvent}
+        onCreateOn={onCreateOn}
+      />
+      <Outlet />
+    </ModulePage>
+  );
+}

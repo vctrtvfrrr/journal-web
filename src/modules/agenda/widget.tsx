@@ -3,6 +3,7 @@ import type { CalendarOccurrence } from "../../api/generated";
 import { LoadError } from "../../components/load-error";
 import {
   groupByDay,
+  occurrenceKey,
   useAgendaClock,
   useCalendars,
   useOccurrences,
@@ -21,10 +22,6 @@ import { AgendaStatus } from "./agenda-status";
 type OpenOccurrence = (occurrence: CalendarOccurrence) => void;
 
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
-
-function occurrenceKey({ event_id, occurrence_start }: CalendarOccurrence) {
-  return `${event_id}:${occurrence_start ?? ""}`;
-}
 
 function NowRule() {
   return (

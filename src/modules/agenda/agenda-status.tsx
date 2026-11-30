@@ -7,6 +7,8 @@ import { useSyncCalendars } from "../../lib/agenda";
 import { describeError } from "../../lib/problem";
 
 export const googleCalendarNotConfigured = "Google Calendar isn't configured on this server.";
+const incompleteNotice =
+  "Some recurring events couldn't be shown. Open Google Calendar to see them.";
 
 const syncTimeFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
@@ -80,6 +82,7 @@ export function AgendaStatus({
                 " Showing the last imported events."
               ))}
           </p>
+          {incomplete && <p>{incompleteNotice}</p>}
           <div>
             <SettingsLink>Reconnect Google Calendar</SettingsLink>
           </div>
@@ -92,9 +95,7 @@ export function AgendaStatus({
   if (incomplete)
     return (
       <Alert variant="warning">
-        <AlertDescription>
-          Some recurring events couldn't be shown. Open Google Calendar to see them.
-        </AlertDescription>
+        <AlertDescription>{incompleteNotice}</AlertDescription>
       </Alert>
     );
   return null;

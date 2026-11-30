@@ -57,6 +57,16 @@ export function monthOf(date: CivilDate): MonthKey {
   return date.slice(0, 7);
 }
 
+export function isAgendaMonth(value: unknown): value is MonthKey {
+  // Use positive calendar years and keep the six-week range within the API's four-digit dates.
+  return (
+    typeof value === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(value) &&
+    value >= "0001-01" &&
+    value < "9999-12"
+  );
+}
+
 export function shiftMonth(month: MonthKey, delta: number): MonthKey {
   const first = utcDate(`${month}-01`);
   first.setUTCMonth(first.getUTCMonth() + delta);

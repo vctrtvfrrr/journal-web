@@ -147,6 +147,10 @@ export function useCalendars() {
   });
 }
 
+export function occurrenceKey({ event_id, occurrence_start }: CalendarOccurrence) {
+  return `${event_id}:${occurrence_start ?? ""}`;
+}
+
 export type DaySchedule = {
   date: CivilDate;
   allDay: CalendarOccurrence[];

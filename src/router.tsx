@@ -10,7 +10,9 @@ import {
   type RouterHistory,
   stringifySearchWith,
 } from "@tanstack/react-router";
+import { isAgendaMonth } from "./lib/agenda-dates";
 import { hasSession } from "./lib/session";
+import { AgendaPage } from "./modules/agenda/page";
 import { MODULES, type ModuleId } from "./modules/registry";
 import { TIMELINE_SEARCH_KEYS, validateTimelineSearch } from "./lib/timeline-filters";
 import { ErrorPage } from "./routes/error";
@@ -63,13 +65,27 @@ const noteRoute = createRoute({
   component: NotePage,
 });
 
-const moduleRoutes = MODULES.map((module) =>
-  createRoute({
-    getParentRoute: () => homeRoute,
-    path: module.id,
-    staticData: { moduleId: module.id },
-    component: module.Page,
+const agendaRoute = createRoute({
+  getParentRoute: () => homeRoute,
+  path: "agenda",
+  staticData: { moduleId: "agenda" },
+  validateSearch: ({ month }: Record<string, unknown>): { month?: string } => ({
+    month: isAgendaMonth(month) ? month : undefined,
   }),
+  component: AgendaPage,
+});
+
+const moduleRoutes = MODULES.flatMap(({ id, Page }) =>
+  id === "agenda"
+    ? []
+    : [
+        createRoute({
+          getParentRoute: () => homeRoute,
+          path: id,
+          staticData: { moduleId: id },
+          component: Page,
+        }),
+      ],
 );
 
 const moduleSettingsRoutes = MODULES.flatMap(({ id, Settings }) =>
@@ -93,6 +109,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
         taskListRoute,
         taskRoute,
         noteRoute,
+        agendaRoute,
         ...moduleRoutes,
         ...moduleSettingsRoutes,
       ]),

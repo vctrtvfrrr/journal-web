@@ -221,9 +221,10 @@ test("the Agenda page and widget explain that revoked access leaves the last sna
   renderAppAt("/agenda");
 
   for (const surface of await agendaSurfaces()) {
-    expect(await surface.findByText(/Google Calendar access was revoked/)).toBeDefined();
-    expect(surface.getByRole("time").getAttribute("datetime")).toBe("2026-11-30T15:45:00Z");
-    const reconnect = surface.getByRole("link", { name: "Reconnect Google Calendar" });
+    const notice = within(await surface.findByRole("alert"));
+    expect(notice.getByText(/Google Calendar access was revoked/)).toBeDefined();
+    expect(notice.getByRole("time").getAttribute("datetime")).toBe("2026-11-30T15:45:00Z");
+    const reconnect = notice.getByRole("link", { name: "Reconnect Google Calendar" });
     expect(reconnect.getAttribute("href")).toBe("/agenda/settings");
   }
 });
