@@ -30,13 +30,12 @@ export function Page() {
   });
 
   return (
-    <ModulePage title="Weather" demo={false}>
+    <ModulePage title="Weather" demo={false} settingsHref="/weather/settings">
+      {day.isError && <LoadError error={day.error} onRetry={() => void day.refetch()} />}
       {day.data ? (
         <DayView day={day.data} onDate={setDate} />
-      ) : day.isError ? (
-        <LoadError error={day.error} onRetry={() => void day.refetch()} />
       ) : (
-        <p className="text-muted-foreground">Loading…</p>
+        day.isPending && <p className="text-muted-foreground">Loading…</p>
       )}
     </ModulePage>
   );

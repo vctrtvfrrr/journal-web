@@ -9,7 +9,7 @@ beforeEach(() => {
   api.use(http.get("/api/devices/current", () => HttpResponse.json(device)));
 });
 
-test.each(["Weather", "Agenda", "Finance", "Rhythms"])(
+test.each(["Agenda", "Finance", "Rhythms"])(
   "opens the %s demo page at its own URL",
   async (title) => {
     renderAppAt(`/${title.toLowerCase()}`);

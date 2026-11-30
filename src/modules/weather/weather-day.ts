@@ -106,7 +106,9 @@ export function hourLabels(day: WeatherDay) {
 }
 
 export function defaultHourIndex(day: WeatherDay) {
-  const current = day.hours.findIndex((hour) => hour.start === day.current_hour);
+  const current = day.hours.findIndex(
+    (hour) => day.current_hour !== null && Date.parse(hour.start) === Date.parse(day.current_hour),
+  );
   return current === -1 ? Math.floor(day.hours.length / 2) : current;
 }
 

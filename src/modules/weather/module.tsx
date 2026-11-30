@@ -1,11 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { LoadError } from "../../components/load-error";
 import { useCurrentStays } from "../../lib/weather";
-import * as demo from "../demo/weather";
 import { TodayWeather } from "./widget";
 
 export { Settings } from "./settings";
-export const Page = demo.Page;
+export { Page } from "./page";
 
 export function Widget() {
   const stays = useCurrentStays();
