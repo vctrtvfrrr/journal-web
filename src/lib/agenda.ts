@@ -6,9 +6,10 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { CalendarConnection, CalendarOccurrence } from "../api/generated";
+import type { CalendarConnection, CalendarEventInput, CalendarOccurrence } from "../api/generated";
 import {
   authorizeCalendarConnectionMutation,
+  createCalendarEventMutation,
   deleteCalendarConnectionMutation,
   getCalendarConnectionOptions,
   getCalendarEventOptions,
@@ -17,7 +18,9 @@ import {
   syncCalendarsMutation,
 } from "../api/generated/@tanstack/react-query.gen";
 import { getCalendarConnection } from "../api/generated/sdk.gen";
+import { zCalendarEventInput } from "../api/generated/zod.gen";
 import { addDays, browserTimeZone, occurrenceDays, type CivilDate } from "./agenda-dates";
+import { isProblem } from "./problem";
 
 const REFRESH_INTERVAL = 5 * 60_000;
 
@@ -85,6 +88,45 @@ export function useDisconnectGoogle() {
     meta: { showsOwnError: true },
     onSuccess: () => invalidateAgenda(queryClient),
   });
+}
+
+export function uuidv7() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const timestamp = Date.now();
+  const view = new DataView(bytes.buffer);
+  view.setUint16(0, Math.floor(timestamp / 2 ** 32));
+  view.setUint32(2, timestamp);
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function useCreateEvent() {
+  const queryClient = useQueryClient();
+  const attempt = useRef<{ draft: string; key: string }>(undefined);
+  const mutation = useMutation({
+    ...createCalendarEventMutation(),
+    meta: { showsOwnError: true },
+    onSuccess: () => {
+      attempt.current = undefined;
+      void invalidateAgenda(queryClient);
+    },
+    onError: (error) => {
+      if (isProblem(error) && error.status === 503) void invalidateAgenda(queryClient);
+    },
+  });
+
+  return {
+    isPending: mutation.isPending,
+    submit(input: Omit<CalendarEventInput, "idempotency_key">) {
+      const draft = JSON.stringify(input);
+      const key = attempt.current?.draft === draft ? attempt.current.key : uuidv7();
+      const body = zCalendarEventInput.parse({ ...input, idempotency_key: key });
+      attempt.current = { draft, key };
+      return mutation.mutateAsync({ body });
+    },
+  };
 }
 
 export function useSyncCalendars() {

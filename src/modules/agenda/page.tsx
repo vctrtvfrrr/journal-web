@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { zUuidv7 } from "../../api/generated/zod.gen";
 import { LoadError } from "../../components/load-error";
 import { Button } from "../../components/ui/button";
@@ -27,9 +27,10 @@ import {
 import { ModulePage } from "../module-page";
 import { AgendaStatus } from "./agenda-status";
 import { EventDialog } from "./event-dialog";
+import { NewEventDialog, newEventDraft, type EventDraft } from "./event-form";
 import type { OpenOccurrence } from "./month-event";
 import { MonthGrid } from "./month-grid";
-import { useOpenOccurrence } from "./open-event";
+import { useOpenEvent, useOpenOccurrence } from "./open-event";
 
 const route = getRouteApi("/home/agenda");
 const eventRoute = getRouteApi("/home/agenda/events/$eventId");
@@ -69,9 +70,9 @@ export function AgendaPage({
     : (selectedMonth ?? currentMonth);
   const monthHeading = useRef<HTMLHeadingElement>(null);
   const openOccurrence = useOpenOccurrence();
+  const openEvent = useOpenEvent();
   const navigate = route.useNavigate();
-  const goToMonth = (target: MonthKey) =>
-    void navigate({ to: "/agenda", search: { month: target } });
+  const goToMonth = (target: MonthKey) => navigate({ to: "/agenda", search: { month: target } });
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
   const label = monthFormat.format(new Date(`${month}-01`));
@@ -89,6 +90,17 @@ export function AgendaPage({
     () => groupByDay(visibleOccurrences ?? [], days, timeZone),
     [visibleOccurrences, days, timeZone],
   );
+  const [draft, setDraft] = useState<EventDraft>();
+  const createTrigger = useRef<HTMLElement | null>(null);
+  const writable = calendars.data?.filter((calendar) => calendar.writable) ?? [];
+  const canCreate = status === "connected" && writable.length > 0;
+  const noWritableCalendars = calendars.isSuccess && writable.length === 0;
+  const createOn = (date?: CivilDate) => {
+    createTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const openedAt = new Date();
+    setDraft(newEventDraft(date ?? todayIn(timeZone, openedAt), openedAt, timeZone, writable));
+  };
   const colors = new Map(calendars.data?.map(({ id, color }) => [id, color]));
 
   return (
@@ -100,7 +112,7 @@ export function AgendaPage({
           size="icon-sm"
           aria-label="Previous month"
           disabled={!isAgendaMonth(previous)}
-          onClick={() => goToMonth(previous)}
+          onClick={() => void goToMonth(previous)}
         >
           <ChevronLeft />
         </Button>
@@ -113,18 +125,35 @@ export function AgendaPage({
           size="icon-sm"
           aria-label="Next month"
           disabled={!isAgendaMonth(next)}
-          onClick={() => goToMonth(next)}
+          onClick={() => void goToMonth(next)}
         >
           <ChevronRight />
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => goToMonth(currentMonth)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void goToMonth(currentMonth)}
+        >
           Today
         </Button>
-        <Button type="button" size="sm" className="ml-auto" disabled={!onCreate} onClick={onCreate}>
+        <Button
+          type="button"
+          size="sm"
+          className="ml-auto"
+          disabled={!onCreate && !canCreate}
+          aria-describedby={noWritableCalendars ? "agenda-create-hint" : undefined}
+          onClick={onCreate ?? (() => createOn())}
+        >
           <Plus />
           New event
         </Button>
       </div>
+      {noWritableCalendars && (
+        <p id="agenda-create-hint" className="text-right text-xs text-muted-foreground">
+          No calendar allows new events.
+        </p>
+      )}
       {connection.isPending && <p role="status">Loading Google Calendar connection...</p>}
       {connection.isError && (
         <LoadError error={connection.error} onRetry={() => void connection.refetch()} />
@@ -149,8 +178,24 @@ export function AgendaPage({
         timeZone={timeZone}
         colors={colors}
         onOpenEvent={onOpenEvent ?? openOccurrence}
-        onCreateOn={onCreateOn}
+        onCreateOn={onCreateOn ?? (canCreate ? createOn : undefined)}
       />
+      {draft && (
+        <NewEventDialog
+          initial={draft}
+          calendars={writable}
+          timeZone={timeZone}
+          onCancel={() => setDraft(undefined)}
+          onCreated={async ({ event_id, period }) => {
+            const day = period.all_day ? period.start : wallClock(period.start, timeZone).date;
+            const eventMonth = monthOf(day);
+            if ((day < days[0] || day > days[41]) && isAgendaMonth(eventMonth))
+              await goToMonth(eventMonth);
+            openEvent({ eventId: event_id, occurrenceStart: null });
+          }}
+          returnFocus={() => createTrigger.current?.focus()}
+        />
+      )}
       {directEvent && (
         <EventDialog
           key={`${directEvent.params.eventId}:${occurrenceStart ?? ""}`}
