@@ -72,11 +72,30 @@ const moduleRoutes = MODULES.map((module) =>
   }),
 );
 
+const moduleSettingsRoutes = MODULES.flatMap(({ id, Settings }) =>
+  Settings
+    ? [
+        createRoute({
+          getParentRoute: () => homeRoute,
+          path: `${id}/settings`,
+          staticData: { moduleId: id, subpage: "Settings" },
+          component: Settings,
+        }),
+      ]
+    : [],
+);
+
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
   return createRouter({
     routeTree: rootRoute.addChildren([
       loginRoute,
-      homeRoute.addChildren([taskListRoute, taskRoute, noteRoute, ...moduleRoutes]),
+      homeRoute.addChildren([
+        taskListRoute,
+        taskRoute,
+        noteRoute,
+        ...moduleRoutes,
+        ...moduleSettingsRoutes,
+      ]),
     ]),
     context: { queryClient },
     history,
@@ -88,6 +107,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     moduleId?: ModuleId;
+    subpage?: string;
   }
   interface Register {
     router: ReturnType<typeof createAppRouter>;

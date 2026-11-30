@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import * as agenda from "./demo/agenda";
 import * as finance from "./demo/finance";
 import * as rhythms from "./demo/rhythms";
-import * as weather from "./demo/weather";
+import * as weather from "./weather/module";
 
 export type ModuleId = "weather" | "agenda" | "finance" | "rhythms";
 export type SideColumn = "left" | "right";
@@ -14,7 +14,14 @@ export type DashboardModule = {
   demo: boolean;
   Widget: () => ReactNode;
   Page: () => ReactNode;
+  Settings?: () => ReactNode;
 };
+
+export function settingsHref(module: DashboardModule) {
+  return module.Settings && (`/${module.id}/settings` as const);
+}
+
+export type ModuleSettingsHref = NonNullable<ReturnType<typeof settingsHref>>;
 
 export const MODULES: readonly DashboardModule[] = [
   { id: "weather", title: "Weather", column: "left", demo: true, ...weather },

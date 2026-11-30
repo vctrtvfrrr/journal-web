@@ -52,7 +52,7 @@ export function Widget() {
 
 export function Page() {
   return (
-    <ModulePage title="Weather" demo>
+    <ModulePage title="Weather" demo settingsHref="/weather/settings">
       <p className="text-xl">
         <span aria-hidden>{now.icon}</span> {now.temperature}° · {now.place}
       </p>

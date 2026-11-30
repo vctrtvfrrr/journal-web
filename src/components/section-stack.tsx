@@ -15,7 +15,13 @@ import { safeLocalStorage, useStoredSet } from "../lib/stored-state";
 import { usePanelCollapsed } from "../lib/use-panel-collapsed";
 import { cn } from "../lib/utils";
 import { DemoBadge } from "../modules/demo-badge";
-import type { DashboardModule, ModuleId } from "../modules/registry";
+import {
+  settingsHref,
+  type DashboardModule,
+  type ModuleId,
+  type ModuleSettingsHref,
+} from "../modules/registry";
+import { SettingsLink } from "./settings-link";
 
 export type StackSection = {
   id: string;
@@ -24,6 +30,7 @@ export type StackSection = {
   defaultSize?: string;
   demo?: boolean;
   moduleHref?: `/${ModuleId}`;
+  settingsHref?: ModuleSettingsHref;
   active?: boolean;
   panel?: PanelId;
   onExpandedKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
@@ -36,6 +43,7 @@ export function moduleSection(module: DashboardModule, activeModule?: ModuleId) 
     title: module.title,
     demo: module.demo,
     moduleHref: `/${module.id}`,
+    settingsHref: settingsHref(module),
     active: module.id === activeModule,
   } satisfies Omit<StackSection, "id" | "content">;
 }
@@ -186,6 +194,7 @@ export function SectionHeader({
         <span className="truncate">{section.title}</span>
       </button>
       {section.demo && <DemoBadge />}
+      {section.settingsHref && <SettingsLink to={section.settingsHref} title={section.title} />}
       {section.moduleHref && (
         <Link
           to={section.moduleHref}

@@ -9,6 +9,8 @@ import type {
   Project,
   Task,
   ValidationProblem,
+  WeatherCity,
+  WeatherStay,
 } from "../src/api/generated";
 import { INBOX_ID } from "../src/lib/projects";
 import { currentMinute, periodEnd, periodStart } from "../src/lib/partial-date";
@@ -26,6 +28,7 @@ export const api = setupServer(
   http.get("/api/notes", () => HttpResponse.json([] satisfies Note[])),
   http.get("/api/projects", () => HttpResponse.json([inbox])),
   http.get("/api/notebooks", () => HttpResponse.json([] satisfies Notebook[])),
+  http.get("/api/weather/stays", () => HttpResponse.json([] satisfies WeatherStay[])),
 );
 const useHandlers = api.use.bind(api);
 api.use = (...handlers) => useHandlers(requireContractVersion, ...handlers);
@@ -189,4 +192,21 @@ export function tasksViewResponse(request: Request, projects: Project[], tasks: 
     }
   }
   return HttpResponse.json(tasks.filter(({ id }) => included.has(id)).toReversed());
+}
+
+export function aWeatherCity(
+  id: string,
+  name: string,
+  overrides?: Partial<WeatherCity>,
+): WeatherCity {
+  return {
+    id: `0193b3a0-0000-7000-8000-${id.padStart(12, "0")}`,
+    name,
+    region: "Santa Catarina",
+    country_code: "BR",
+    latitude: -26.3,
+    longitude: -48.85,
+    time_zone: "America/Sao_Paulo",
+    ...overrides,
+  };
 }

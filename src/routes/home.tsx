@@ -1,5 +1,5 @@
 import { useIsMutating } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ConnectedDevices } from "../components/connected-devices";
 import { DaySummary } from "../components/day-summary";
@@ -18,6 +18,7 @@ import { RevealNoteProvider, useRevealNote } from "../lib/reveal-note";
 import { useStoredState } from "../lib/stored-state";
 import { useSidebars } from "../lib/sidebars";
 import { useMediaQuery } from "../lib/use-media-query";
+import type { DashboardModule } from "../modules/registry";
 import { useActiveModule } from "../modules/use-active-module";
 
 function SyncStatus() {
@@ -36,7 +37,14 @@ function SyncStatus() {
   return <span className={failed ? "text-red-ink" : "text-green-ink"}>{status}</span>;
 }
 
-function ModuleBreadcrumb({ title, compact }: { title: string; compact: boolean }) {
+function useSubpage() {
+  return useMatches({
+    select: (matches) => matches.find((match) => match.staticData.subpage)?.staticData.subpage,
+  });
+}
+
+function ModuleBreadcrumb({ module, compact }: { module: DashboardModule; compact: boolean }) {
+  const subpage = useSubpage();
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-[1ch] px-[1ch]">
       <Link
@@ -47,7 +55,17 @@ function ModuleBreadcrumb({ title, compact }: { title: string; compact: boolean 
         {compact ? "←" : "← Tasks & Notes"}
       </Link>
       {!compact && <span aria-hidden>/</span>}
-      <span>{title}</span>
+      {subpage ? (
+        <>
+          <Link to={`/${module.id}`} search={(previous) => previous}>
+            {module.title}
+          </Link>
+          <span aria-hidden>/</span>
+          <span>{subpage}</span>
+        </>
+      ) : (
+        <span>{module.title}</span>
+      )}
     </nav>
   );
 }
@@ -79,7 +97,7 @@ function MobileHome() {
       <JournalShell
         status={<SyncStatus />}
         footerAction={<ConnectedDevices />}
-        breadcrumb={active && <ModuleBreadcrumb title={active.title} compact />}
+        breadcrumb={active && <ModuleBreadcrumb module={active} compact />}
         tabBar={
           <TabsList aria-label="View" variant="group" className="px-[1ch]">
             <TabsTrigger value="widgets">Widgets</TabsTrigger>
@@ -134,7 +152,7 @@ function DesktopHome() {
     <JournalShell
       status={<SyncStatus />}
       footerAction={<ConnectedDevices />}
-      breadcrumb={active && <ModuleBreadcrumb title={active.title} compact={false} />}
+      breadcrumb={active && <ModuleBreadcrumb module={active} compact={false} />}
       headerActions={<SidebarToggles sidebars={sidebars} />}
       scroll="panes"
     >
