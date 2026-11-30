@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -31,6 +31,7 @@ let stays: WeatherStay[];
 let changes: ChangeWeatherCityData["body"][];
 
 beforeEach(() => {
+  setSystemTime(new Date("2026-11-30T18:40:00Z"));
   stays = [];
   changes = [];
   api.use(
@@ -63,6 +64,8 @@ beforeEach(() => {
     }),
   );
 });
+
+afterEach(() => setSystemTime());
 
 async function settingsPanel() {
   return within(await screen.findByRole("region", { name: "Weather settings" }));
