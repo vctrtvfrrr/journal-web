@@ -1,9 +1,13 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { WeatherCity, WeatherStay } from "../api/generated";
-import { changeWeatherCityMutation } from "../api/generated/@tanstack/react-query.gen";
+import {
+  changeWeatherCityMutation,
+  correctWeatherCityMutation,
+} from "../api/generated/@tanstack/react-query.gen";
 import { listWeatherStays } from "../api/generated/sdk.gen";
 
 const currentStaysKey = ["weather", "current-stays"] as const;
+const cityTimelineKey = ["weather", "city-timeline"] as const;
 const weatherOperations = new Set(["listWeatherStays", "getWeatherDay"]);
 
 export type CurrentStays = { current?: WeatherStay; pending?: WeatherStay };
@@ -32,6 +36,17 @@ export function useCurrentStays() {
   });
 }
 
+export function useCityTimeline() {
+  return useQuery({
+    queryKey: cityTimelineKey,
+    queryFn: async ({ signal }) => {
+      const { data } = await listWeatherStays({ signal, throwOnError: true });
+      return data;
+    },
+    meta: { handledByRoute: true },
+  });
+}
+
 function invalidateWeather(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     predicate: ({ queryKey: [head] }) =>
@@ -49,6 +64,15 @@ export function useChangeWeatherCity() {
       queryClient.setQueryData(currentStaysKey, stays);
       return invalidateWeather(queryClient);
     },
+  });
+}
+
+export function useCorrectWeatherCity() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...correctWeatherCityMutation(),
+    meta: { showsOwnError: true },
+    onSuccess: () => invalidateWeather(queryClient),
   });
 }
 
