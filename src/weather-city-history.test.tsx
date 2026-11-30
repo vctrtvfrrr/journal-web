@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type {
@@ -87,26 +87,37 @@ function cell(section: Awaited<ReturnType<typeof history>>, hour: string) {
   return section.getByRole("button", { name: new RegExp(`^${hour}, `) });
 }
 
-test("the arrows move between months, back to January 2017", async () => {
+test("the arrows move between months, up to the current month", async () => {
   renderAppAt("/weather/settings");
   const section = await history();
 
   const month = await section.findByRole("status", { name: "Month" });
   expect(month.textContent).toBe("November 2026");
   const next = section.getByRole("button", { name: "Next month" });
-  const previous = section.getByRole("button", { name: "Previous month" });
   expect(next).toHaveProperty("disabled", true);
 
-  await userEvent.click(previous);
+  await userEvent.click(section.getByRole("button", { name: "Previous month" }));
   expect(month.textContent).toBe("October 2026");
   expect(cell(section, "Sat, Oct 31, 23:00")).toBeDefined();
 
-  while (!(previous as HTMLButtonElement).disabled) fireEvent.click(previous);
-  expect(month.textContent).toBe("January 2017");
-  expect(cell(section, "Sun, Jan 1, 00:00")).toHaveProperty("disabled", false);
-
   await userEvent.click(next);
-  expect(month.textContent).toBe("February 2017");
+  expect(month.textContent).toBe("November 2026");
+});
+
+test("the arrows stop at January 2017, whose first hour is selectable", async () => {
+  setSystemTime(new Date("2017-03-15T12:00:00Z"));
+  renderAppAt("/weather/settings");
+  const section = await history();
+
+  const month = await section.findByRole("status", { name: "Month" });
+  expect(month.textContent).toBe("March 2017");
+  const previous = section.getByRole("button", { name: "Previous month" });
+  await userEvent.click(previous);
+  await userEvent.click(previous);
+
+  expect(month.textContent).toBe("January 2017");
+  expect(previous).toHaveProperty("disabled", true);
+  expect(cell(section, "Sun, Jan 1, 00:00")).toHaveProperty("disabled", false);
 });
 
 test("the grid shows each hour's city, newest day first", async () => {

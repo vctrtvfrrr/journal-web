@@ -24,7 +24,18 @@ type Month = { year: number; month: number };
 type Range = { start: number; end: number };
 type Cell = { start: number; day: number; hour: number };
 
+const wallClockReaders = new Map<string, ReturnType<typeof createWallClockReader>>();
+
 function wallClockReader(timeZone: string) {
+  let reader = wallClockReaders.get(timeZone);
+  if (!reader) {
+    reader = createWallClockReader(timeZone);
+    wallClockReaders.set(timeZone, reader);
+  }
+  return reader;
+}
+
+function createWallClockReader(timeZone: string) {
   const format = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -155,8 +166,7 @@ function Correction({
       className="grid gap-2 border border-accent bg-surface p-[1ch]"
     >
       <p aria-label="Selected hours">
-        {formatDayAndHour(new Date(range.start).toISOString(), timeZone)} →{" "}
-        {formatDayAndHour(new Date(range.end).toISOString(), timeZone)}{" "}
+        {formatDayAndHour(range.start, timeZone)} → {formatDayAndHour(range.end, timeZone)}{" "}
         <span className="text-muted-foreground">
           ({(range.end - range.start) / HOUR} h)
           {!selection.complete && " · now select the last hour"}
@@ -251,7 +261,7 @@ function MonthGrid({
               if (!cell) return <span key={hour} />;
               const city = cityAt(stays, cell.start);
               const unavailable = cell.start > currentHour || cell.start < FIRST_CORRECTABLE_HOUR;
-              const label = `${formatDayAndHour(new Date(cell.start).toISOString(), timeZone)}, ${city?.name ?? "No city"}`;
+              const label = `${formatDayAndHour(cell.start, timeZone)}, ${city?.name ?? "No city"}`;
               return (
                 <button
                   key={hour}

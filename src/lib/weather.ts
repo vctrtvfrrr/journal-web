@@ -101,14 +101,21 @@ export function formatHour(instant: string, timeZone: string) {
   });
 }
 
-export function formatDayAndHour(instant: string, timeZone: string) {
-  return new Date(instant).toLocaleString("en-US", {
-    timeZone,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
+const dayAndHourFormats = new Map<string, Intl.DateTimeFormat>();
+
+export function formatDayAndHour(instant: string | number, timeZone: string) {
+  let format = dayAndHourFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    dayAndHourFormats.set(timeZone, format);
+  }
+  return format.format(new Date(instant));
 }
