@@ -207,6 +207,43 @@ test("shows all 25 hours of a day whose clocks fall back", async () => {
   expect(reading(page)).toContain("01:00 GMT-5");
 });
 
+test("shows all 22 hours of a day of travel east", async () => {
+  const newYork = aWeatherCity("4", "New York", { time_zone: "America/New_York" });
+  serveDays({
+    today: aWeatherDay({
+      date: "2026-11-29",
+      start: "2026-11-29T05:00:00Z",
+      timeZone: "America/New_York",
+      hourCount: 22,
+      currentHour: null,
+      hour: (weatherHour, index) => ({
+        ...weatherHour,
+        city: index < 5 ? newYork : joinville,
+        ...observed(),
+      }),
+    }),
+  });
+  const page = await openPage();
+  await page.findByRole("tabpanel");
+
+  expect(slider(page).getAttribute("max")).toBe("21");
+  fireEvent.change(slider(page), { target: { value: "21" } });
+  expect(reading(page)).toContain("23:00 GMT-3 · Joinville");
+});
+
+test("shows a day before the first Stay in the time zone of the day", async () => {
+  serveDays({
+    today: saoPauloDay("2026-11-20", () => ({ city: null, status: null, values: null })),
+  });
+  const page = await openPage();
+  await page.findByRole("tabpanel");
+
+  fireEvent.change(slider(page), { target: { value: "0" } });
+  expect(reading(page)).toMatch(/^00:00 · No city/);
+  fireEvent.change(slider(page), { target: { value: "23" } });
+  expect(reading(page)).toMatch(/^23:00 · No city/);
+});
+
 test("the hour slider reads city, hour, status and value for the selected metric", async () => {
   serveDays({
     today: saoPauloDay(

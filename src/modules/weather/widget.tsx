@@ -29,7 +29,7 @@ function CurrentHour({ day }: { day: WeatherDay }) {
   return (
     <div>
       <p className="text-xs text-muted-foreground">
-        {cityLabel(hour)} · {labels[index]!.label}
+        {cityLabel(hour)} · {labels[index]!.clock}
       </p>
       {hour.status === "pending" && <p>Updating…</p>}
       {hour.values && (
@@ -74,7 +74,7 @@ function HourStrip({ day }: { day: WeatherDay }) {
       {...drag}
     >
       {day.hours.map((hour, index) => (
-        <StripHour key={hour.start} day={day} hour={hour} label={labels[index]!.label} />
+        <StripHour key={hour.start} day={day} hour={hour} label={labels[index]!.clock} />
       ))}
     </ol>
   );

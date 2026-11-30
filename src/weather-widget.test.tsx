@@ -110,7 +110,7 @@ test("the strip has every hour of an ordinary day and marks the current one", as
   expect(within(items[15]).getByText("Now")).toBeDefined();
 });
 
-test("the strip has 25 hours on a day with a repeated hour", async () => {
+test("the strip has 25 hours on a day with a repeated hour, without offsets", async () => {
   serveToday(() =>
     aWeatherDay({
       date: "2026-11-01",
@@ -125,9 +125,35 @@ test("the strip has 25 hours on a day with a repeated hour", async () => {
 
   const items = hourItems(await hourStrip());
   expect(items).toHaveLength(25);
-  expect(within(items[1]).getByText("01:00 GMT-4")).toBeDefined();
-  expect(within(items[2]).getByText("01:00 GMT-5")).toBeDefined();
+  expect(within(items[1]).getByText("01:00")).toBeDefined();
+  expect(within(items[2]).getByText("01:00")).toBeDefined();
   expect(within(items[24]).getByText("23:00")).toBeDefined();
+  expect((await weatherWidget()).textContent).not.toContain("GMT");
+});
+
+test("the widget shows every hour of a day of travel west, without offsets", async () => {
+  // Joinville until 10:00 UTC, then New York: the day runs to New York's midnight, 26 hours.
+  serveToday(() =>
+    aWeatherDay({
+      date: "2026-11-29",
+      start: "2026-11-29T03:00:00Z",
+      timeZone: "America/Sao_Paulo",
+      hourCount: 26,
+      currentHour: 12,
+      city: joinville,
+      hour: (weatherHour, index) => (index < 7 ? weatherHour : { ...weatherHour, city: newYork }),
+    }),
+  );
+  renderAppAt("/");
+
+  const items = hourItems(await hourStrip());
+  expect(items).toHaveLength(26);
+  expect(within(items[6]).getByText("06:00")).toBeDefined();
+  expect(within(items[7]).getByText("05:00")).toBeDefined();
+  expect(within(items[25]).getByText("23:00")).toBeDefined();
+  const widget = await weatherWidget();
+  expect(within(widget).getByText("New York · 10:00")).toBeDefined();
+  expect(widget.textContent).not.toContain("GMT");
 });
 
 test("past hours show rain in mm and the coming hours the chance of rain", async () => {
