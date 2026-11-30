@@ -18,6 +18,7 @@ import {
   type CurrentStays,
 } from "../../lib/weather";
 import { ModulePage } from "../module-page";
+import { CitySuggestion } from "./city-suggestion";
 
 const SEARCH_DELAY_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -157,6 +158,7 @@ function CurrentCity({ current, pending }: CurrentStays) {
           )}
         </p>
       )}
+      <CitySuggestion onConfirm={changeTo} disabled={change.isPending} />
       <CitySearch onPick={changeTo} disabled={change.isPending} />
       {change.isError && <ErrorText>{describeError(change.error)}</ErrorText>}
       <p className="text-xs text-muted-foreground">
