@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ZodError } from "zod";
 import type { Calendar, CalendarEvent, CalendarPeriod } from "../../api/generated";
@@ -40,6 +40,7 @@ export type EventFormIssue = { field: keyof EventDraft; message: string };
 export function readEventPeriod(
   { allDay, startDate, startTime, endDate, endTime }: EventDraft,
   timeZone: string,
+  unchanged: { start?: string; end?: string } = {},
 ): { period: CalendarPeriod } | EventFormIssue {
   if (!zAllDayPeriod.shape.start.safeParse(startDate).success)
     return { field: "startDate", message: "Enter a valid start date." };
@@ -49,12 +50,14 @@ export function readEventPeriod(
     if (endDate < startDate) return { field: "endDate", message: "End must be after start." };
     return { period: { all_day: true, start: startDate, end: addDays(endDate, 1) } };
   }
-  const start = zonedInstant(startDate, startTime, timeZone);
+  const start = unchanged.start
+    ? { instant: unchanged.start }
+    : zonedInstant(startDate, startTime, timeZone);
   if ("problem" in start)
     return { field: "startTime", message: timeProblem(start.problem, timeZone) };
-  const end = zonedInstant(endDate, endTime, timeZone);
+  const end = unchanged.end ? { instant: unchanged.end } : zonedInstant(endDate, endTime, timeZone);
   if ("problem" in end) return { field: "endTime", message: timeProblem(end.problem, timeZone) };
-  if (end.instant <= start.instant)
+  if (Date.parse(end.instant) <= Date.parse(start.instant))
     return { field: "endTime", message: "End must be after start." };
   return {
     period: { all_day: false, start: start.instant, end: end.instant, time_zone: timeZone },
@@ -70,16 +73,34 @@ function timeProblem(problem: "gap" | "ambiguous", timeZone: string) {
 export function EventForm({
   initial,
   calendars,
+  showPeriod = true,
+  saveDisabled = false,
+  feedback,
   onCancel,
   onSave,
 }: {
   initial: EventDraft;
   calendars?: Calendar[];
+  showPeriod?: boolean;
+  saveDisabled?: boolean;
+  feedback?: ReactNode;
   onCancel: () => void;
   onSave: (draft: EventDraft) => Promise<EventFormIssue | void>;
 }) {
   const id = useId();
   const form = useForm({ defaultValues: initial });
+  const { getValues, reset, setValue } = form;
+  const previousInitial = useRef(initial);
+  useEffect(() => {
+    const previous = previousInitial.current;
+    if (previous === initial) return;
+    const draft = getValues();
+    previousInitial.current = initial;
+    reset(initial);
+    for (const field of Object.keys(draft) as (keyof EventDraft)[]) {
+      if (draft[field] !== previous[field]) setValue(field, draft[field]);
+    }
+  }, [getValues, initial, reset, setValue]);
   const allDay = useWatch({ control: form.control, name: "allDay" });
   const calendarId = useWatch({ control: form.control, name: "calendarId" });
   const selectedCalendar = calendars?.some(({ id }) => id === calendarId);
@@ -114,7 +135,7 @@ export function EventForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (saving.current) return;
+        if (saving.current || saveDisabled) return;
         saving.current = true;
         void submit(event).finally(() => {
           saving.current = false;
@@ -151,69 +172,81 @@ export function EventForm({
           </select>
         </Field>
       )}
-      <label className="flex items-center gap-[1ch]">
-        <input
-          type="checkbox"
-          {...form.register("allDay", {
-            onChange: (event) => {
-              const { startDate, endDate, endTime } = form.getValues();
-              if (endTime !== "00:00" || !zAllDayPeriod.shape.end.safeParse(endDate).success)
-                return;
-              // A timed Event ending at midnight occupies only the preceding day.
-              if (event.target.checked) {
-                if (endDate > startDate) form.setValue("endDate", addDays(endDate, -1));
-              } else {
-                form.setValue("endDate", addDays(endDate, 1));
-              }
-            },
-          })}
-        />
-        All day
-      </label>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-        <Field label="Start date" htmlFor={`${id}-start-date`} error={errors.startDate?.message}>
-          <Input
-            id={`${id}-start-date`}
-            type="date"
-            required
-            aria-invalid={!!errors.startDate}
-            {...form.register("startDate", { required: "Start date is required." })}
-          />
-        </Field>
-        {!allDay && (
-          <Field label="Start time" htmlFor={`${id}-start-time`} error={errors.startTime?.message}>
-            <Input
-              id={`${id}-start-time`}
-              type="time"
-              required
-              aria-invalid={!!errors.startTime}
-              {...form.register("startTime", { required: "Start time is required." })}
+      {showPeriod && (
+        <>
+          <label className="flex items-center gap-[1ch]">
+            <input
+              type="checkbox"
+              {...form.register("allDay", {
+                onChange: (event) => {
+                  const { startDate, endDate, endTime } = form.getValues();
+                  if (endTime !== "00:00" || !zAllDayPeriod.shape.end.safeParse(endDate).success)
+                    return;
+                  // A timed Event ending at midnight occupies only the preceding day.
+                  if (event.target.checked) {
+                    if (endDate > startDate) form.setValue("endDate", addDays(endDate, -1));
+                  } else {
+                    form.setValue("endDate", addDays(endDate, 1));
+                  }
+                },
+              })}
             />
-          </Field>
-        )}
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-        <Field label="End date" htmlFor={`${id}-end-date`} error={errors.endDate?.message}>
-          <Input
-            id={`${id}-end-date`}
-            type="date"
-            required
-            aria-invalid={!!errors.endDate}
-            {...form.register("endDate", { required: "End date is required." })}
-          />
-        </Field>
-        {!allDay && (
-          <Field label="End time" htmlFor={`${id}-end-time`} error={errors.endTime?.message}>
-            <Input
-              id={`${id}-end-time`}
-              type="time"
-              required
-              aria-invalid={!!errors.endTime}
-              {...form.register("endTime", { required: "End time is required." })}
-            />
-          </Field>
-        )}
-      </div>
+            All day
+          </label>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+            <Field
+              label="Start date"
+              htmlFor={`${id}-start-date`}
+              error={errors.startDate?.message}
+            >
+              <Input
+                id={`${id}-start-date`}
+                type="date"
+                required
+                aria-invalid={!!errors.startDate}
+                {...form.register("startDate", { required: "Start date is required." })}
+              />
+            </Field>
+            {!allDay && (
+              <Field
+                label="Start time"
+                htmlFor={`${id}-start-time`}
+                error={errors.startTime?.message}
+              >
+                <Input
+                  id={`${id}-start-time`}
+                  type="time"
+                  required
+                  aria-invalid={!!errors.startTime}
+                  {...form.register("startTime", { required: "Start time is required." })}
+                />
+              </Field>
+            )}
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+            <Field label="End date" htmlFor={`${id}-end-date`} error={errors.endDate?.message}>
+              <Input
+                id={`${id}-end-date`}
+                type="date"
+                required
+                aria-invalid={!!errors.endDate}
+                {...form.register("endDate", { required: "End date is required." })}
+              />
+            </Field>
+            {!allDay && (
+              <Field label="End time" htmlFor={`${id}-end-time`} error={errors.endTime?.message}>
+                <Input
+                  id={`${id}-end-time`}
+                  type="time"
+                  required
+                  aria-invalid={!!errors.endTime}
+                  {...form.register("endTime", { required: "End time is required." })}
+                />
+              </Field>
+            )}
+          </div>
+        </>
+      )}
       <Field label="Location" htmlFor={`${id}-location`} error={errors.location?.message}>
         <Input
           id={`${id}-location`}
@@ -233,6 +266,7 @@ export function EventForm({
           <ErrorText>{errors.root.message}</ErrorText>
         </div>
       )}
+      {feedback}
       <DialogFooter>
         <Button
           type="button"
@@ -243,7 +277,7 @@ export function EventForm({
         >
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={isSubmitting}>
+        <Button type="submit" size="sm" disabled={isSubmitting || saveDisabled}>
           Save
         </Button>
       </DialogFooter>

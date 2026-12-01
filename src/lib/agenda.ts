@@ -11,11 +11,13 @@ import {
   authorizeCalendarConnectionMutation,
   createCalendarEventMutation,
   deleteCalendarConnectionMutation,
+  deleteCalendarEventMutation,
   getCalendarConnectionOptions,
   getCalendarEventOptions,
   listCalendarOccurrencesOptions,
   listCalendarsOptions,
   syncCalendarsMutation,
+  updateCalendarEventMutation,
 } from "../api/generated/@tanstack/react-query.gen";
 import { getCalendarConnection } from "../api/generated/sdk.gen";
 import { zCalendarEventInput } from "../api/generated/zod.gen";
@@ -127,6 +129,38 @@ export function useCreateEvent() {
       return mutation.mutateAsync({ body });
     },
   };
+}
+
+export function useUpdateEvent(onSaved: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...updateCalendarEventMutation(),
+    meta: { showsOwnError: true },
+    onSuccess: () => {
+      onSaved();
+      void invalidateAgenda(queryClient);
+    },
+    onError: (error) => {
+      if (isProblem(error) && (error.status === 404 || error.status === 503))
+        void invalidateAgenda(queryClient);
+    },
+  });
+}
+
+export function useDeleteEvent(onDeleted: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...deleteCalendarEventMutation(),
+    meta: { showsOwnError: true },
+    onSuccess: () => {
+      onDeleted();
+      void invalidateAgenda(queryClient);
+    },
+    onError: (error) => {
+      if (isProblem(error) && (error.status === 404 || error.status === 503))
+        void invalidateAgenda(queryClient);
+    },
+  });
 }
 
 export function useSyncCalendars() {
