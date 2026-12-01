@@ -1,4 +1,4 @@
-import { getRouteApi, useNavigate, useSearch } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CalendarPeriod } from "../../api/generated";
 import { zUuidv7 } from "../../api/generated/zod.gen";
@@ -13,8 +13,15 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { toast } from "../../components/ui/sonner";
-import { useCalendarEvent, useCalendars, useDeleteEvent, useUpdateEvent } from "../../lib/agenda";
+import {
+  eventDisplayTitle,
+  useCalendarEvent,
+  useCalendars,
+  useDeleteEvent,
+  useUpdateEvent,
+} from "../../lib/agenda";
 import { addDays, browserTimeZone, formatTimeRange, wallClock } from "../../lib/agenda-dates";
+import { useHomeSearch } from "../../lib/home-search";
 import { isProblem } from "../../lib/problem";
 import { EventEditor } from "./event-editor";
 import {
@@ -134,7 +141,9 @@ export function EventDialog({
       : "Delete this event or all events?"
     : edit
       ? "Edit event"
-      : (detail?.title ?? "Event");
+      : detail
+        ? eventDisplayTitle(detail.title)
+        : "Event";
 
   return (
     <Dialog open onOpenChange={(open) => !open && (view ? cancelAction() : onClose())}>
@@ -249,7 +258,7 @@ export function EventDialog({
             open
             onOpenChange={(open) => !open && cancelAction()}
             title={deleteTitles[confirmation.scope]}
-            description={`${confirmation.scope === "series" ? "All events in " : ""}"${confirmation.target.fields.title}" will be deleted from Google Calendar.`}
+            description={`${confirmation.scope === "series" ? "All events in " : ""}"${eventDisplayTitle(confirmation.target.fields.title)}" will be deleted from Google Calendar.`}
             confirmLabel="Delete"
             status={remove}
             onConfirm={() =>
@@ -270,9 +279,8 @@ export function EventDialog({
 }
 
 export function AgendaEventOverlay() {
-  const { event, occurrence_start } = useSearch({ from: "/home" });
+  const [{ event, occurrence_start }, changeSearch] = useHomeSearch();
   const directEvent = agendaEventRoute.useMatch({ shouldThrow: false });
-  const navigate = useNavigate();
   if (!event || directEvent) return null;
 
   return (
@@ -281,11 +289,7 @@ export function AgendaEventOverlay() {
       eventId={event}
       occurrenceStart={occurrence_start ?? null}
       onClose={(replace) =>
-        void navigate({
-          to: ".",
-          search: (previous) => ({ ...previous, event: undefined, occurrence_start: undefined }),
-          replace,
-        })
+        void changeSearch({ event: undefined, occurrence_start: undefined }, replace)
       }
     />
   );

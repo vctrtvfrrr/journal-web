@@ -65,6 +65,8 @@ test("New event suggests the next full hour in the primary calendar and lists wr
     "Work",
     "Personal",
   ]);
+  await userEvent.click(form.getByRole("button", { name: "Save" }));
+  expect(await form.findByText("Enter a title.", { exact: false })).toBeDefined();
 });
 
 test("New event leaves time empty and required when no full hour remains today", async () => {

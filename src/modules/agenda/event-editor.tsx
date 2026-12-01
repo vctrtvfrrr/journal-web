@@ -77,6 +77,7 @@ export function EventEditor({
     <EventForm
       initial={initial}
       showPeriod={scope !== "series"}
+      requireTitle={!!apiTrim(initial.title)}
       saveDisabled={!!conflict || !canEdit}
       feedback={
         conflict ? (

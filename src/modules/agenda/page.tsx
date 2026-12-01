@@ -28,7 +28,6 @@ import { ModulePage } from "../module-page";
 import { AgendaStatus } from "./agenda-status";
 import { EventDialog } from "./event-dialog";
 import { NewEventDialog, newEventDraft, type EventDraft } from "./event-form";
-import type { OpenOccurrence } from "./month-event";
 import { MonthGrid } from "./month-grid";
 import { useOpenEvent, useOpenOccurrence } from "./open-event";
 
@@ -40,15 +39,7 @@ const monthFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-export function AgendaPage({
-  onOpenEvent,
-  onCreate,
-  onCreateOn,
-}: {
-  onOpenEvent?: OpenOccurrence;
-  onCreate?: () => void;
-  onCreateOn?: (date: CivilDate) => void;
-} = {}) {
+export function AgendaPage() {
   const now = useAgendaClock();
   const timeZone = browserTimeZone();
   const today = todayIn(timeZone, now);
@@ -78,14 +69,15 @@ export function AgendaPage({
   const label = monthFormat.format(new Date(`${month}-01`));
   const days = useMemo(() => monthGrid(month), [month]);
   const connection = useSyncOnMount();
-  const occurrences = useOccurrences(days[0], addDays(days[41], 1), timeZone);
-  const monthResults = occurrences.isPlaceholderData ? undefined : occurrences.data;
+  const { query: occurrences, result } = useOccurrences(
+    connection.data,
+    days[0],
+    addDays(days[41], 1),
+    timeZone,
+  );
   const calendars = useCalendars();
   const status = connection.data?.status;
-  const visibleOccurrences =
-    status === "not_connected" || status === "not_configured"
-      ? undefined
-      : monthResults?.occurrences;
+  const visibleOccurrences = result?.occurrences;
   const schedule = useMemo(
     () => groupByDay(visibleOccurrences ?? [], days, timeZone),
     [visibleOccurrences, days, timeZone],
@@ -141,9 +133,9 @@ export function AgendaPage({
           type="button"
           size="sm"
           className="ml-auto"
-          disabled={!onCreate && !canCreate}
+          disabled={!canCreate}
           aria-describedby={noWritableCalendars ? "agenda-create-hint" : undefined}
-          onClick={onCreate ?? (() => createOn())}
+          onClick={() => createOn()}
         >
           <Plus />
           New event
@@ -159,7 +151,7 @@ export function AgendaPage({
         <LoadError error={connection.error} onRetry={() => void connection.refetch()} />
       )}
       {connection.data && (
-        <AgendaStatus connection={connection.data} incomplete={monthResults?.incomplete} />
+        <AgendaStatus connection={connection.data} incomplete={result?.incomplete} />
       )}
       {(occurrences.isPending || occurrences.isPlaceholderData) && (
         <p role="status">Loading events...</p>
@@ -177,8 +169,8 @@ export function AgendaPage({
         schedule={schedule}
         timeZone={timeZone}
         colors={colors}
-        onOpenEvent={onOpenEvent ?? openOccurrence}
-        onCreateOn={onCreateOn ?? (canCreate ? createOn : undefined)}
+        onOpenEvent={openOccurrence}
+        onCreateOn={canCreate ? createOn : undefined}
       />
       {draft && (
         <NewEventDialog

@@ -169,6 +169,51 @@ test("+2 more opens the complete day and Close returns focus to the day", async 
   await waitFor(() => expect(document.activeElement).toBe(more));
 });
 
+test("a background refresh keeps the open day dialog when fewer events remain", async () => {
+  const period = { all_day: true, start: "2026-11-30", end: "2026-12-01" } as const;
+  const occurrences = ["Coffee", "Stand-up", "Planning", "Dentist"].map((title, index) =>
+    anOccurrence({
+      event_id: `0193b3a0-0000-7000-8000-00000000003${index}`,
+      title,
+      period,
+    }),
+  );
+  let refreshed = false;
+  api.use(
+    http.get("/api/calendar/connection", () =>
+      HttpResponse.json(
+        aCalendarConnection({
+          status: "connected",
+          has_local_snapshot: true,
+          sync_in_progress: !refreshed,
+        }),
+      ),
+    ),
+    http.post("/api/calendar/sync", () => HttpResponse.json(aCalendarConnection())),
+    http.get("/api/calendar/occurrences", () =>
+      HttpResponse.json({
+        occurrences: refreshed ? [{ ...occurrences[0], title: "Updated coffee" }] : occurrences,
+        incomplete: false,
+      }),
+    ),
+  );
+  renderAppAt("/agenda");
+
+  const page = await agenda();
+  const grid = within(page.getByRole("table", { name: "November 2026" }));
+  const cell = grid.getByRole("cell", { name: "Monday, November 30, 2026" });
+  fireEvent.click(await within(cell).findByRole("button", { name: "+1 more" }));
+  const dialog = await screen.findByRole("dialog", { name: "Monday, November 30, 2026" });
+  refreshed = true;
+  expect(
+    await within(dialog).findByRole("button", { name: "Updated coffee" }, { timeout: 4_000 }),
+  ).toBeDefined();
+  expect(dialog.isConnected).toBe(true);
+  fireEvent.click(within(dialog).getByRole("button", { name: /Close/ }));
+  await waitFor(() => expect(document.activeElement === cell).toBe(true));
+  expect(within(cell).queryByRole("button", { name: /more/ }) === null).toBe(true);
+});
+
 test("changing months shows loading until the new range is available", async () => {
   const december = Promise.withResolvers<void>();
   const period = { all_day: true, start: "2026-12-01", end: "2026-12-02" } as const;

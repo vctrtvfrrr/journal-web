@@ -2,6 +2,7 @@ import { useMemo, type CSSProperties } from "react";
 import type { CalendarOccurrence } from "../../api/generated";
 import { LoadError } from "../../components/load-error";
 import {
+  eventDisplayTitle,
   groupByDay,
   occurrenceKey,
   useAgendaClock,
@@ -18,9 +19,8 @@ import {
 } from "../../lib/agenda-dates";
 import { cn } from "../../lib/utils";
 import { AgendaStatus } from "./agenda-status";
+import type { OpenOccurrence } from "./month-event";
 import { useOpenOccurrence } from "./open-event";
-
-type OpenOccurrence = (occurrence: CalendarOccurrence) => void;
 
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 
@@ -44,7 +44,8 @@ function ScheduleEvent({
   color?: string;
   onOpen: OpenOccurrence;
 }) {
-  const { period, title } = occurrence;
+  const { period } = occurrence;
+  const title = eventDisplayTitle(occurrence.title);
   const time = formatTimeRange(period, timeZone);
 
   return (
@@ -71,20 +72,20 @@ function ScheduleEvent({
   );
 }
 
-export function Widget({ onOpen }: { onOpen?: OpenOccurrence } = {}) {
+export function Widget() {
   const openOccurrence = useOpenOccurrence();
   const now = useAgendaClock();
   const timeZone = browserTimeZone();
   const today = todayIn(timeZone, now);
   const to = addDays(today, 15);
   const connection = useSyncOnMount();
-  const occurrences = useOccurrences(today, to, timeZone);
+  const {
+    query: occurrences,
+    hasSnapshot,
+    result,
+  } = useOccurrences(connection.data, today, to, timeZone);
   const calendars = useCalendars();
-  const status = connection.data?.status;
-  const visibleOccurrences =
-    status === "not_connected" || status === "not_configured"
-      ? undefined
-      : occurrences.data?.occurrences;
+  const visibleOccurrences = result?.occurrences;
   const colors = new Map(calendars.data?.map(({ id, color }) => [id, color]));
   const schedule = useMemo(
     () =>
@@ -100,7 +101,7 @@ export function Widget({ onOpen }: { onOpen?: OpenOccurrence } = {}) {
       occurrence={occurrence}
       timeZone={timeZone}
       color={colors.get(occurrence.calendar_id)}
-      onOpen={onOpen ?? openOccurrence}
+      onOpen={openOccurrence}
     />
   );
 
@@ -111,16 +112,18 @@ export function Widget({ onOpen }: { onOpen?: OpenOccurrence } = {}) {
         <LoadError error={connection.error} onRetry={() => void connection.refetch()} />
       )}
       {connection.data && (
-        <AgendaStatus connection={connection.data} incomplete={occurrences.data?.incomplete} />
+        <AgendaStatus connection={connection.data} incomplete={result?.incomplete} />
       )}
-      {occurrences.isPending && <p role="status">Loading events...</p>}
-      {occurrences.isError && (
+      {hasSnapshot && (occurrences.isPending || occurrences.isPlaceholderData) && (
+        <p role="status">Loading events...</p>
+      )}
+      {hasSnapshot && occurrences.isError && (
         <LoadError error={occurrences.error} onRetry={() => void occurrences.refetch()} />
       )}
-      {calendars.isError && (
+      {hasSnapshot && calendars.isError && (
         <LoadError error={calendars.error} onRetry={() => void calendars.refetch()} />
       )}
-      {occurrences.data && schedule.length === 0 && (
+      {result && !result.incomplete && occurrences.isSuccess && schedule.length === 0 && (
         <p className="text-muted-foreground">No events in the next 14 days</p>
       )}
       {schedule.length > 0 && (

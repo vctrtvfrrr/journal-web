@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { CalendarOccurrence } from "../../api/generated";
+import { eventDisplayTitle } from "../../lib/agenda";
 import { wallClock } from "../../lib/agenda-dates";
 import { cn } from "../../lib/utils";
 
@@ -18,7 +19,8 @@ export function MonthEvent({
   onOpen?: OpenOccurrence;
   wrap?: boolean;
 }) {
-  const { period, title } = occurrence;
+  const { period } = occurrence;
+  const title = eventDisplayTitle(occurrence.title);
   const label = period.all_day ? title : `${wallClock(period.start, timeZone).time} ${title}`;
 
   return (

@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { timeoutManager } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { aCalendar, aCalendarConnection, anOccurrence, api, device } from "../test/api";
+import { aCalendar, aCalendarConnection, anOccurrence, api, device, problem } from "../test/api";
 import { renderAppAt } from "../test/render";
 import type { CalendarOccurrenceList } from "./api/generated";
 
@@ -20,7 +21,10 @@ async function sidebar() {
 
 test("the widget reads today plus 14 days in the browser time zone and shows an empty schedule", async () => {
   let query: URLSearchParams | undefined;
+  const connection = aCalendarConnection({ status: "connected", has_local_snapshot: true });
   api.use(
+    http.get("/api/calendar/connection", () => HttpResponse.json(connection)),
+    http.post("/api/calendar/sync", () => HttpResponse.json(connection)),
     http.get("/api/calendar/occurrences", ({ request }) => {
       query = new URL(request.url).searchParams;
       return HttpResponse.json(emptySchedule);
@@ -33,12 +37,128 @@ test("the widget reads today plus 14 days in the browser time zone and shows an 
   expect(query?.get("from")).toBe("2026-11-30");
   expect(query?.get("to")).toBe("2026-12-15");
   expect(query?.get("time_zone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  expect(widget.getByRole("link", { name: "Connect Google Calendar" })).toBeDefined();
+});
+
+test.each([
+  [aCalendarConnection(), "Connect Google Calendar"],
+  [
+    aCalendarConnection({ status: "connected", sync_in_progress: true }),
+    "Importing your calendars…",
+  ],
+  [
+    aCalendarConnection({ status: "connected", last_sync_error: "Google unavailable" }),
+    "Couldn't import your calendars.",
+  ],
+] as const)("the widget waits for a readable snapshot (%j)", async (connection, notice) => {
+  let occurrencesRead = false;
+  api.use(
+    http.get("/api/calendar/connection", () => HttpResponse.json(connection)),
+    http.post("/api/calendar/sync", () => HttpResponse.json(connection)),
+    http.get("/api/calendar/occurrences", () => {
+      occurrencesRead = true;
+      return HttpResponse.json(emptySchedule);
+    }),
+  );
+  renderAppAt("/");
+
+  const widget = await sidebar();
+  expect(await widget.findByText(notice)).toBeDefined();
+  await waitFor(() => expect(occurrencesRead).toBe(true));
+  expect(widget.queryByText("No events in the next 14 days") === null).toBe(true);
+});
+
+test("an incomplete empty result explains the missing events", async () => {
+  api.use(
+    http.get("/api/calendar/connection", () =>
+      HttpResponse.json(aCalendarConnection({ status: "revoked", has_local_snapshot: true })),
+    ),
+    http.get("/api/calendar/occurrences", () =>
+      HttpResponse.json({ ...emptySchedule, incomplete: true }),
+    ),
+  );
+  renderAppAt("/");
+
+  const widget = await sidebar();
+  expect(await widget.findByText(/Some recurring events couldn't be shown/)).toBeDefined();
+  expect(widget.queryByText("No events in the next 14 days") === null).toBe(true);
+});
+
+test("the widget waits for events in the new range after midnight", async () => {
+  const nextRange = Promise.withResolvers<void>();
+  const occurrence = anOccurrence({
+    title: "Old result",
+    period: { all_day: true, start: "2026-12-02", end: "2026-12-03" },
+  });
+  api.use(
+    http.get("/api/calendar/connection", () =>
+      HttpResponse.json(aCalendarConnection({ status: "revoked", has_local_snapshot: true })),
+    ),
+    http.get("/api/calendar/occurrences", async ({ request }) => {
+      if (new URL(request.url).searchParams.get("from") === "2026-12-01") {
+        await nextRange.promise;
+        return HttpResponse.json(emptySchedule);
+      }
+      return HttpResponse.json({ occurrences: [occurrence], incomplete: true });
+    }),
+  );
+  renderAppAt("/");
+
+  const widget = await sidebar();
+  expect(await widget.findByRole("button", { name: "Old result, All day" })).toBeDefined();
+  try {
+    setSystemTime(new Date(2026, 11, 1, 0, 1));
+    fireEvent(window, new Event("visibilitychange"));
+    expect(await widget.findByText("Loading events...")).toBeDefined();
+    expect(widget.queryByRole("button", { name: "Old result, All day" }) === null).toBe(true);
+    expect(widget.queryByText(/Some recurring events couldn't be shown/) === null).toBe(true);
+    expect(widget.queryByText("No events in the next 14 days") === null).toBe(true);
+  } finally {
+    nextRange.resolve();
+  }
+  expect(await widget.findByText("No events in the next 14 days")).toBeDefined();
 });
 
 function localInstant(day: number, hour: number, minute = 0) {
   return new Date(2026, 10, day, hour, minute).toISOString();
 }
+
+test("an idle connection detects a finished background sync and refreshes the widget", async () => {
+  const setInterval = timeoutManager.setInterval.bind(timeoutManager);
+  const timers = spyOn(timeoutManager, "setInterval").mockImplementation((callback, delay) =>
+    setInterval(callback, delay === 15_000 ? 80 : delay),
+  );
+  let connectionReads = 0;
+  let refresh = false;
+  const initial = aCalendarConnection({
+    status: "connected",
+    has_local_snapshot: true,
+    last_synced_at: localInstant(29, 12),
+  });
+  api.use(
+    http.get("/api/calendar/connection", () => {
+      connectionReads++;
+      return HttpResponse.json({
+        ...initial,
+        last_synced_at: refresh ? localInstant(30, 12) : initial.last_synced_at,
+      });
+    }),
+    http.post("/api/calendar/sync", () => HttpResponse.json(initial)),
+    http.get("/api/calendar/occurrences", () =>
+      refresh ? problem(400, "Couldn't refresh events.") : HttpResponse.json(emptySchedule),
+    ),
+  );
+  try {
+    renderAppAt("/");
+    const widget = await sidebar();
+    expect(await widget.findByText("No events in the next 14 days")).toBeDefined();
+    await waitFor(() => expect(connectionReads).toBeGreaterThanOrEqual(2));
+    refresh = true;
+    expect(await widget.findByText("Couldn't refresh events.")).toBeDefined();
+    expect(widget.queryByText("No events in the next 14 days") === null).toBe(true);
+  } finally {
+    timers.mockRestore();
+  }
+});
 
 test("the Schedule keeps revoked events, skips empty days and moves today's Now rule", async () => {
   const longTitle = "Daily stand-up with the platform team and other working groups";
@@ -176,6 +296,6 @@ test("mounting requests a sync and the finished run refreshes events and Calenda
   );
   await waitFor(() => expect(dentist.style.getPropertyValue("--calendar-color")).toBe("#123abc"));
   expect(widget.queryByRole("button", { name: "Coffee, 14:30–15:30" })).toBeNull();
-  expect(widget.queryByText(/Some recurring events couldn't be shown/)).toBeNull();
+  expect(widget.queryByText(/Some recurring events couldn't be shown/) === null).toBe(true);
   expect(requests).toBe(1);
 });

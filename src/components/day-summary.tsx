@@ -1,5 +1,10 @@
 import type { WeatherDay } from "../api/generated";
-import { useAgendaClock, useCalendarConnection, useOccurrences } from "../lib/agenda";
+import {
+  eventDisplayTitle,
+  useAgendaClock,
+  useCalendarConnection,
+  useOccurrences,
+} from "../lib/agenda";
 import { addDays, browserTimeZone, todayIn, wallClock } from "../lib/agenda-dates";
 import { conditionOf, currentHourOf, useWeatherToday } from "../modules/weather/today";
 
@@ -27,14 +32,15 @@ function useNextEvent() {
   const now = useAgendaClock();
   const today = todayIn(timeZone, now);
   const tomorrow = addDays(today, 1);
-  const status = useCalendarConnection().data?.status;
-  const { data, isPlaceholderData } = useOccurrences(today, addDays(today, 2), timeZone);
-  if ((status !== "connected" && status !== "revoked") || isPlaceholderData) return;
+  const connection = useCalendarConnection();
+  const { result } = useOccurrences(connection.data, today, addDays(today, 2), timeZone);
 
   // The API orders timed Occurrences by their start within each visible day.
-  for (const { period, title } of data?.occurrences ?? []) {
+  for (const occurrence of result?.occurrences ?? []) {
+    const { period } = occurrence;
     if (period.all_day || Date.parse(period.start) <= now.getTime()) continue;
     const { date, time } = wallClock(period.start, timeZone);
+    const title = eventDisplayTitle(occurrence.title);
     if (date === today) return { text: `${time} ${title}`, label: `${title} at ${time}` };
     if (date === tomorrow) {
       return { text: `Tomorrow ${time} ${title}`, label: `${title} tomorrow at ${time}` };

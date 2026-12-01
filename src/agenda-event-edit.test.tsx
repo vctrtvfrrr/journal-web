@@ -68,6 +68,28 @@ test("editing a one-time event refreshes the month and sends only the changed ti
   expect(writes).toEqual([{ query: "?version=event-version", body: { title: "Lunch" } }]);
 });
 
+test("an untitled Event can save a location change without sending a title", async () => {
+  const event = { ...coffee, title: "" };
+  const writes: UpdateCalendarEventData["body"][] = [];
+  api.use(
+    http.get("/api/calendar/events/:id", () => HttpResponse.json(event)),
+    http.patch("/api/calendar/events/:id", async ({ request }) => {
+      writes.push((await request.json()) as UpdateCalendarEventData["body"]);
+      return HttpResponse.json({ ...event, location: "Studio" });
+    }),
+  );
+  const history = renderAppAt(eventUrl);
+  const detail = within(await screen.findByRole("dialog", { name: "Untitled event" }));
+  await userEvent.click(detail.getByRole("button", { name: "Edit" }));
+  const form = within(await screen.findByRole("dialog", { name: "Edit event" }));
+  expect((form.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+  fireEvent.change(form.getByLabelText("Location"), { target: { value: "Studio" } });
+  await userEvent.click(form.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(history.location.href).toBe("/agenda?month=2026-11"));
+  expect(writes).toEqual([{ location: "Studio" }]);
+});
+
 const recurring = aCalendarEvent({
   ...coffee,
   occurrence_start: "2026-11-29",
@@ -91,12 +113,13 @@ test("All events edits the series text with the series version and clears a loca
         query: new URL(request.url).search,
         body: (await request.json()) as UpdateCalendarEventData["body"],
       });
+      const series = { ...recurring.series!, location: null, version: "updated-series-version" };
       return HttpResponse.json({
         ...recurring,
-        title: "Coffee series",
+        ...series,
         occurrence_start: null,
-        location: null,
         period: { all_day: true, start: "2024-01-01", end: "2024-01-02" },
+        series,
       });
     }),
   );

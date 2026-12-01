@@ -1,31 +1,15 @@
-import { useNavigate } from "@tanstack/react-router";
 import type { CalendarOccurrence } from "../../api/generated";
+import { useHomeSearch } from "../../lib/home-search";
 
 type EventTarget = {
   eventId: string;
   occurrenceStart: string | null;
 };
 
-export function agendaEventMask(eventId: string, occurrence_start?: string) {
-  return {
-    to: "/agenda/events/$eventId",
-    params: { eventId },
-    // The public URL needs only the event identity, independent of the background page.
-    search: { occurrence_start, q: undefined, from: undefined, to: undefined, anchor: undefined },
-    unmaskOnReload: true,
-  } as const;
-}
-
 export function useOpenEvent() {
-  const navigate = useNavigate();
-  return ({ eventId, occurrenceStart }: EventTarget) => {
-    const occurrence_start = occurrenceStart ?? undefined;
-    void navigate({
-      to: ".",
-      search: (previous) => ({ ...previous, event: eventId, occurrence_start }),
-      mask: agendaEventMask(eventId, occurrence_start),
-    });
-  };
+  const [, changeSearch] = useHomeSearch();
+  return ({ eventId, occurrenceStart }: EventTarget) =>
+    void changeSearch({ event: eventId, occurrence_start: occurrenceStart ?? undefined });
 }
 
 export function useOpenOccurrence() {

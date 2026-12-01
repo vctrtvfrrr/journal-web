@@ -54,6 +54,7 @@ export function MonthGrid({
                 <td
                   key={date}
                   aria-label={label}
+                  tabIndex={-1}
                   className={cn(
                     "border border-border p-0 align-top",
                     monthOf(date) !== month && "text-muted-foreground",
@@ -90,16 +91,14 @@ export function MonthGrid({
                           onOpen={onOpenEvent}
                         />
                       ))}
-                      {hiddenCount > 0 && (
-                        <DayDialog
-                          label={label}
-                          hiddenCount={hiddenCount}
-                          occurrences={occurrences}
-                          timeZone={timeZone}
-                          colors={colors}
-                          onOpenEvent={onOpenEvent}
-                        />
-                      )}
+                      <DayDialog
+                        label={label}
+                        hiddenCount={hiddenCount}
+                        occurrences={occurrences}
+                        timeZone={timeZone}
+                        colors={colors}
+                        onOpenEvent={onOpenEvent}
+                      />
                     </div>
                   </div>
                 </td>

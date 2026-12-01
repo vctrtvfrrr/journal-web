@@ -21,10 +21,12 @@ import {
 } from "../api/generated/@tanstack/react-query.gen";
 import { getCalendarConnection } from "../api/generated/sdk.gen";
 import { zCalendarEventInput } from "../api/generated/zod.gen";
-import { addDays, browserTimeZone, occurrenceDays, type CivilDate } from "./agenda-dates";
+import { addDays, occurrenceDays, type CivilDate } from "./agenda-dates";
 import { isProblem } from "./problem";
 
 const REFRESH_INTERVAL = 5 * 60_000;
+const CONNECTED_POLL_INTERVAL = 15_000;
+const SYNC_POLL_INTERVAL = 2_000;
 
 export function useCalendarConnection() {
   const options = getCalendarConnectionOptions();
@@ -37,7 +39,10 @@ export function useCalendarConnection() {
       return data;
     },
     meta: { handledByRoute: true },
-    refetchInterval: ({ state }) => (state.data?.sync_in_progress ? 2_000 : REFRESH_INTERVAL),
+    refetchInterval: ({ state }) => {
+      if (state.data?.sync_in_progress) return SYNC_POLL_INTERVAL;
+      return state.data?.status === "connected" ? CONNECTED_POLL_INTERVAL : REFRESH_INTERVAL;
+    },
   });
 }
 
@@ -168,15 +173,11 @@ export function useSyncCalendars() {
   return useMutation({
     ...syncCalendarsMutation(),
     meta: { showsOwnError: true },
-    onSuccess: async (current) => {
-      const { queryKey } = getCalendarConnectionOptions();
-      await queryClient.cancelQueries({ queryKey, exact: true });
-      const previous = queryClient.getQueryData(queryKey);
-      if (previous?.status !== "connected") return;
-      queryClient.setQueryData(queryKey, current);
-      if (syncChangedSnapshot(previous, current))
-        await invalidateAgenda(queryClient, { connection: false });
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: getCalendarConnectionOptions().queryKey,
+        exact: true,
+      }),
   });
 }
 
@@ -193,13 +194,27 @@ export function useSyncOnMount() {
   return connection;
 }
 
-export function useOccurrences(from: CivilDate, to: CivilDate, timeZone = browserTimeZone()) {
-  return useQuery({
+export function useOccurrences(
+  connection: CalendarConnection | undefined,
+  from: CivilDate,
+  to: CivilDate,
+  timeZone: string,
+) {
+  const query = useQuery({
     ...listCalendarOccurrencesOptions({ query: { from, to, time_zone: timeZone } }),
     placeholderData: keepPreviousData,
     meta: { handledByRoute: true },
     refetchInterval: REFRESH_INTERVAL,
   });
+  const hasSnapshot =
+    !!connection?.has_local_snapshot &&
+    (connection.status === "connected" || connection.status === "revoked");
+  const result = hasSnapshot && !query.isPlaceholderData ? query.data : undefined;
+  return { query, hasSnapshot, result };
+}
+
+export function eventDisplayTitle(title: string) {
+  return title.trim() ? title : "Untitled event";
 }
 
 export function useAgendaClock() {

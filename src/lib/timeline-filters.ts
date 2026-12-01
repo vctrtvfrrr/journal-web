@@ -1,14 +1,11 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { ListNotesData, PartialDateBound } from "../api/generated";
 import { zListNotesQuery, zPartialDateBound } from "../api/generated/zod.gen";
-import { agendaEventMask } from "../modules/agenda/open-event";
+import { TIMELINE_FILTER_KEYS, TIMELINE_SEARCH_KEYS, useHomeSearch } from "./home-search";
 
 export type TimelineFilters = Pick<ListNotesData["query"], "q" | "from" | "to">;
 type TimelineSearch = TimelineFilters & { anchor?: PartialDateBound };
 
-const FILTER_KEYS = ["q", "from", "to"] as const;
 export const NO_FILTERS: TimelineFilters = { q: undefined, from: undefined, to: undefined };
-export const TIMELINE_SEARCH_KEYS = [...FILTER_KEYS, "anchor"] as const;
 
 const searchSchemas = { ...zListNotesQuery.shape, anchor: zPartialDateBound.optional() };
 
@@ -25,31 +22,19 @@ export function validateTimelineSearch(search: Record<string, unknown>): Timelin
 }
 
 export function isFiltering(filters: TimelineFilters) {
-  return FILTER_KEYS.some((key) => filters[key] !== undefined);
-}
-
-function useTimelineSearch() {
-  const search = useSearch({ from: "/home" });
-  const navigate = useNavigate();
-  const changeSearch = (changes: TimelineSearch) =>
-    void navigate({
-      to: ".",
-      search: (current) => ({ ...current, ...changes }),
-      mask: search.event ? agendaEventMask(search.event, search.occurrence_start) : undefined,
-      replace: true,
-    });
-  return [search, changeSearch] as const;
+  return TIMELINE_FILTER_KEYS.some((key) => filters[key] !== undefined);
 }
 
 export function useTimelineFilters() {
-  const [{ q, from, to }, changeSearch] = useTimelineSearch();
+  const [{ q, from, to }, changeSearch] = useHomeSearch();
   const applyFilters = (changes: TimelineFilters) =>
-    changeSearch({ ...changes, anchor: undefined });
+    void changeSearch({ ...changes, anchor: undefined }, true);
   return [{ q, from, to }, applyFilters] as const;
 }
 
 export function useTimelineAnchor() {
-  const [{ anchor }, changeSearch] = useTimelineSearch();
-  const moveAnchor = (date: PartialDateBound | undefined) => changeSearch({ anchor: date });
+  const [{ anchor }, changeSearch] = useHomeSearch();
+  const moveAnchor = (date: PartialDateBound | undefined) =>
+    void changeSearch({ anchor: date }, true);
   return [anchor, moveAnchor] as const;
 }

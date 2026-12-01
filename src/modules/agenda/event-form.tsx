@@ -74,6 +74,7 @@ export function EventForm({
   initial,
   calendars,
   showPeriod = true,
+  requireTitle = true,
   saveDisabled = false,
   feedback,
   onCancel,
@@ -82,6 +83,7 @@ export function EventForm({
   initial: EventDraft;
   calendars?: Calendar[];
   showPeriod?: boolean;
+  requireTitle?: boolean;
   saveDisabled?: boolean;
   feedback?: ReactNode;
   onCancel: () => void;
@@ -145,9 +147,12 @@ export function EventForm({
       <Field label="Title" htmlFor={`${id}-title`} error={errors.title?.message}>
         <Input
           id={`${id}-title`}
-          required
+          required={requireTitle}
           aria-invalid={!!errors.title}
-          {...form.register("title", { required: "Enter a title.", setValueAs: apiTrim })}
+          {...form.register("title", {
+            required: requireTitle ? "Enter a title." : false,
+            setValueAs: apiTrim,
+          })}
         />
       </Field>
       {calendars && (
