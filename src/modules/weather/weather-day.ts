@@ -89,7 +89,7 @@ function offset(instant: string, timeZone: string) {
 }
 
 // An hour is labeled with its offset when its clock alone could be misread: its city is in
-// another offset than the day, or a clock that falls back shows the same time twice.
+// another offset than the Weather Day, or a clock that falls back shows the same time twice.
 export function hourLabels(day: WeatherDay) {
   const zoneOf = (hour: WeatherHour) => hour.city?.time_zone ?? day.time_zone;
   const clocks = day.hours.map((hour) => clock(hour.start, zoneOf(hour)));
