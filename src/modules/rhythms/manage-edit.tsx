@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, getRouteApi } from "@tanstack/react-router";
-import { useState } from "react";
-import type { Rhythm } from "../../api/generated";
+import { useRef, useState } from "react";
+import type { Rhythm, RhythmVersion, UpdateRhythmData } from "../../api/generated";
 import {
   getRhythmOptions,
   putRhythmVersionMutation,
@@ -21,9 +21,7 @@ import { rhythmKindLabels } from "./manage";
 import {
   CatalogFields,
   ConfigurationFields,
-  formText,
   readConfiguration,
-  readUnit,
   TextField,
   UnitFields,
   type DraftValue,
@@ -73,10 +71,52 @@ function draftCatalog(values: Rhythm["values"]) {
   return values.map((value) => ({ ...value, key: value.id }));
 }
 
+function readDetailChanges(
+  form: FormData,
+  rhythm: Rhythm,
+  values: DraftValue[],
+  editedFields: ReadonlySet<string>,
+): UpdateRhythmData["body"] {
+  const changes: UpdateRhythmData["body"] = {};
+  // Text inputs can remove line breaks from existing values before any edit.
+  function editedText(field: string, original: string) {
+    return editedFields.has(field) ? String(form.get(field) ?? "").trim() : original;
+  }
+  const name = editedText("name", rhythm.name);
+  if (name !== rhythm.name) changes.name = name;
+
+  const unit = rhythm.counter_unit;
+  if (unit) {
+    const singular = editedText("unit", unit.singular);
+    const plural = editedText("unitPlural", unit.plural) || undefined;
+    if (singular !== unit.singular || plural !== unit.plural)
+      changes.counter_unit = { singular, plural };
+  }
+
+  if (rhythm.kind === "scale" || rhythm.kind === "tag") {
+    const labels = new Map(rhythm.values.map(({ id, label }) => [id, label]));
+    const catalog = values.map(({ id, label }) => ({
+      id,
+      label: id && labels.get(id) === label ? label : label.trim(),
+    }));
+    if (
+      catalog.length !== rhythm.values.length ||
+      catalog.some(({ id, label }, index) => {
+        const value = rhythm.values[index];
+        return id !== value?.id || label !== value.label;
+      })
+    ) {
+      changes.values = catalog;
+    }
+  }
+  return changes;
+}
+
 function RhythmDetails({ rhythm }: { rhythm: Rhythm }) {
   const { kind, counter_unit } = rhythm;
   const catalog = kind === "scale" || kind === "tag";
   const [values, setValues] = useState<DraftValue[]>(() => draftCatalog(rhythm.values));
+  const editedFields = useRef(new Set<string>());
   const [invalid, setInvalid] = useState("");
   const change = useRhythmSave(rhythm.id, updateRhythmMutation());
 
@@ -84,28 +124,39 @@ function RhythmDetails({ rhythm }: { rhythm: Rhythm }) {
     <Section title="Details">
       <form
         aria-label="Rhythm details"
+        onChange={(event) => {
+          if (event.target instanceof HTMLInputElement && event.target.name)
+            editedFields.current.add(event.target.name);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
-          const parsed = zUpdateRhythmBody.safeParse({
-            name: formText(form, "name"),
-            values: catalog
-              ? values.map(({ id, label }) => ({ id, label: label.trim() }))
-              : undefined,
-            counter_unit: kind === "counter" ? readUnit(form) : undefined,
-          });
+          const parsed = zUpdateRhythmBody.safeParse(
+            readDetailChanges(form, rhythm, values, editedFields.current),
+          );
           change.reset();
           setInvalid(parsed.success ? "" : validationMessage(parsed.error));
           if (parsed.success)
             change.mutate(
               { path: { id: rhythm.id }, body: parsed.data },
-              { onSuccess: (updated) => setValues(draftCatalog(updated.values)) },
+              {
+                onSuccess: (updated) => {
+                  editedFields.current.clear();
+                  setValues(draftCatalog(updated.values));
+                },
+              },
             );
         }}
       >
         <fieldset className="grid min-w-0 gap-2" disabled={change.isPending}>
-          <TextField label="Name" name="name" required defaultValue={rhythm.name} />
-          {counter_unit && <UnitFields unit={counter_unit} />}
+          <TextField
+            key={rhythm.name}
+            label="Name"
+            name="name"
+            required
+            defaultValue={rhythm.name}
+          />
+          {counter_unit && <UnitFields key={JSON.stringify(counter_unit)} unit={counter_unit} />}
           {catalog && <CatalogFields kind={kind} values={values} onChange={setValues} />}
           <SaveFeedback
             invalid={invalid}
@@ -123,10 +174,13 @@ function RhythmDetails({ rhythm }: { rhythm: Rhythm }) {
 
 function RhythmConfiguration({ rhythm, today }: { rhythm: Rhythm; today: string }) {
   const [date, setDate] = useState(today);
+  const [draftSource, setDraftSource] = useState<RhythmVersion>();
   const [invalid, setInvalid] = useState("");
   const change = useRhythmSave(rhythm.id, putRhythmVersionMutation());
   const version =
-    rhythm.versions.findLast((version) => version.starts_on <= date) ?? rhythm.versions[0]!;
+    draftSource ??
+    rhythm.versions.findLast((version) => version.starts_on <= date) ??
+    rhythm.versions[0]!;
 
   return (
     <Section title="Configuration">
@@ -147,7 +201,10 @@ function RhythmConfiguration({ rhythm, today }: { rhythm: Rhythm; today: string 
             setInvalid(validationMessage(body.error));
           } else {
             setInvalid("");
-            change.mutate({ path: path.data, body: body.data });
+            change.mutate(
+              { path: path.data, body: body.data },
+              { onSuccess: () => setDraftSource(undefined) },
+            );
           }
         }}
       >
@@ -165,12 +222,14 @@ function RhythmConfiguration({ rhythm, today }: { rhythm: Rhythm; today: string 
               change.reset();
             }}
           />
-          <ConfigurationFields
-            key={JSON.stringify(version)}
-            kind={rhythm.kind}
-            version={version}
-            levels={rhythm.values.map(({ id, label }) => ({ value: id, label }))}
-          />
+          <div onChange={() => setDraftSource(version)}>
+            <ConfigurationFields
+              key={JSON.stringify(version)}
+              kind={rhythm.kind}
+              version={version}
+              levels={rhythm.values.map(({ id, label }) => ({ value: id, label }))}
+            />
+          </div>
           <SaveFeedback
             invalid={invalid}
             error={change.error}

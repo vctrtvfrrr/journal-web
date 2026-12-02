@@ -4,13 +4,20 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { api, device } from "../test/api";
 import { renderAppAt } from "../test/render";
-import type { Rhythm, RhythmReport, RhythmReportBucket, RhythmReportDay } from "./api/generated";
+import type {
+  PutRhythmEntryResponse,
+  Rhythm,
+  RhythmDay,
+  RhythmReport,
+  RhythmReportBucket,
+  RhythmReportDay,
+} from "./api/generated";
 
 const first = "2026-12-02";
 const last = "2026-12-04";
 const low = "0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a94";
 const high = "0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a95";
-const values = [
+const values: Rhythm["values"] = [
   { id: low, label: "Low" },
   { id: high, label: "High" },
 ];
@@ -74,7 +81,7 @@ function mockReport(response: RhythmReport) {
     http.get("/api/rhythms/:id/report", ({ request, params }) => {
       requests.push(new URL(request.url).search);
       expect(params.id).toBe(response.rhythm.id);
-      return HttpResponse.json(response);
+      return HttpResponse.json<RhythmReport>(response);
     }),
   );
   return requests;
@@ -89,9 +96,14 @@ function openReport() {
 beforeEach(() => {
   api.use(
     http.get("/api/devices/current", () => HttpResponse.json(device)),
-    http.get("/api/rhythms", () => HttpResponse.json([check])),
+    http.get("/api/rhythms", () => HttpResponse.json<Rhythm[]>([check])),
     http.get("/api/rhythm-days/:date", () =>
-      HttpResponse.json({ date: "2026-12-01", today: "2026-12-01", items: [], others: [] }),
+      HttpResponse.json<RhythmDay>({
+        date: "2026-12-01",
+        today: "2026-12-01",
+        items: [],
+        others: [],
+      }),
     ),
   );
 });
@@ -276,7 +288,7 @@ test("refreshes the open report after a Check is recorded from the dashboard wid
   let entry: RhythmReportDay["entry"] = null;
   api.use(
     http.get("/api/rhythm-days/:date", ({ params }) =>
-      HttpResponse.json({
+      HttpResponse.json<RhythmDay>({
         date: String(params.date),
         today: first,
         others: [],
@@ -299,10 +311,10 @@ test("refreshes the open report after a Check is recorded from the dashboard wid
     ),
     http.put("/api/rhythms/:id/entries/:date", () => {
       entry = { date: first, type: "check" };
-      return HttpResponse.json(entry);
+      return HttpResponse.json<PutRhythmEntryResponse>(entry);
     }),
     http.get("/api/rhythms/:id/report", () =>
-      HttpResponse.json(
+      HttpResponse.json<RhythmReport>(
         report(check, { kind: "check", practiced_days: entry ? 1 : 0 }, [day(first, { entry })]),
       ),
     ),

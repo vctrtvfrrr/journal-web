@@ -117,7 +117,7 @@ test("renames a level by ID and changes configuration on a past effective date",
     name: "Energy",
     kind: "scale",
     values: [
-      { id: "0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a92", label: "Low" },
+      { id: "0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a92", label: "  Low  " },
       { id: "0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a93", label: "High" },
     ],
     versions: [
@@ -162,7 +162,6 @@ test("renames a level by ID and changes configuration on a past effective date",
   expect(await details.findByText("Details saved.")).toBeDefined();
   expect(patches).toEqual([
     {
-      name: "Energy",
       values: [scale.values[0], { id: scale.values[1]!.id, label: "Very high" }],
     },
   ]);
@@ -178,6 +177,96 @@ test("renames a level by ID and changes configuration on a past effective date",
       date: "2025-12-01",
       body: { direction: "bad", target_level_id: scale.values[1]!.id, target_period: "day" },
     },
+  ]);
+});
+
+test("patches only the name when a catalog has labels with surrounding whitespace", async () => {
+  const tag: Rhythm = {
+    ...walk,
+    kind: "tag",
+    values: [{ id: "0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a92", label: "  Outside  " }],
+  };
+  const patches: UpdateRhythmData["body"][] = [];
+  api.use(
+    http.get("/api/rhythms/:id", () => HttpResponse.json(tag)),
+    http.patch("/api/rhythms/:id", async ({ request }) => {
+      patches.push((await request.json()) as UpdateRhythmData["body"]);
+      return HttpResponse.json({ ...tag, name: "Step outside" } satisfies Rhythm);
+    }),
+  );
+
+  renderAppAt(`/rhythms/manage/${tag.id}`);
+  const form = within(await screen.findByRole("form", { name: "Rhythm details" }));
+  const name = form.getByLabelText("Name");
+  await userEvent.clear(name);
+  await userEvent.type(name, "Step outside");
+  await userEvent.click(form.getByRole("button", { name: "Save details" }));
+  await form.findByText("Details saved.");
+
+  expect(patches).toEqual([{ name: "Step outside" }]);
+  expect(form.getByLabelText<HTMLInputElement>("Value 1").value).toBe("  Outside  ");
+});
+
+test("keeps an untouched name and plural unit when renaming the singular unit", async () => {
+  const counter: Rhythm = {
+    ...walk,
+    name: "  Water\nTracking  ",
+    kind: "counter",
+    counter_unit: { singular: "  liter  ", plural: "  liters\n of water  " },
+  };
+  const patches: UpdateRhythmData["body"][] = [];
+  api.use(
+    http.get("/api/rhythms/:id", () => HttpResponse.json(counter)),
+    http.patch("/api/rhythms/:id", async ({ request }) => {
+      patches.push((await request.json()) as UpdateRhythmData["body"]);
+      return HttpResponse.json(counter);
+    }),
+  );
+
+  renderAppAt(`/rhythms/manage/${counter.id}`);
+  const form = within(await screen.findByRole("form", { name: "Rhythm details" }));
+  const unit = form.getByLabelText("Unit (singular)");
+  await userEvent.clear(unit);
+  await userEvent.type(unit, "gallon");
+  await userEvent.click(form.getByRole("button", { name: "Save details" }));
+  await form.findByText("Details saved.");
+
+  expect(patches).toEqual([
+    { counter_unit: { singular: "gallon", plural: "  liters\n of water  " } },
+  ]);
+});
+
+test("keeps the Target draft when the effective date crosses a version boundary", async () => {
+  const prior = { ...walk.versions[0]!, starts_on: "2025-11-30" };
+  const later = { ...prior, starts_on: "2025-12-07", target: 7 };
+  const rhythm: Rhythm = { ...walk, versions: [prior, later] };
+  const submitted: { date: string; body: PutRhythmVersionData["body"] }[] = [];
+  api.use(
+    http.get("/api/rhythms/:id", () => HttpResponse.json(rhythm)),
+    http.put("/api/rhythms/:id/versions/:date", async ({ params, request }) => {
+      submitted.push({
+        date: String(params.date),
+        body: (await request.json()) as PutRhythmVersionData["body"],
+      });
+      return HttpResponse.json(rhythm);
+    }),
+  );
+
+  renderAppAt(`/rhythms/manage/${rhythm.id}`);
+  const form = within(await screen.findByRole("form", { name: "Rhythm configuration" }));
+  const date = form.getByLabelText("Effective date");
+  fireEvent.change(date, { target: { value: "2025-12-01" } });
+  expect(form.getByLabelText<HTMLInputElement>("Target").value).toBe("2");
+  fireEvent.change(date, { target: { value: "2025-12-07" } });
+  expect(form.getByLabelText<HTMLInputElement>("Target").value).toBe("7");
+
+  fireEvent.change(form.getByLabelText("Target"), { target: { value: "10" } });
+  fireEvent.change(date, { target: { value: "2025-12-02" } });
+  await userEvent.click(form.getByRole("button", { name: "Save configuration" }));
+  await form.findByText("Configuration saved.");
+
+  expect(submitted).toEqual([
+    { date: "2025-12-02", body: { direction: "good", target: 10, target_period: "week" } },
   ]);
 });
 

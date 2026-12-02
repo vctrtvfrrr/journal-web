@@ -5,7 +5,15 @@ import { http, HttpResponse } from "msw";
 import { api, device, problem } from "../test/api";
 import { renderAppAt } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
-import type { RhythmDay, RhythmDayItem, RhythmEntryInput, RhythmNoteInput } from "./api/generated";
+import type {
+  PutRhythmEntryData,
+  PutRhythmEntryResponse,
+  PutRhythmNoteData,
+  PutRhythmNoteResponse,
+  RhythmDay,
+  RhythmDayItem,
+  RhythmValue,
+} from "./api/generated";
 
 const today = "2026-12-03";
 const yesterday = "2026-12-02";
@@ -49,13 +57,13 @@ function serveDays(day: (date: string) => Partial<RhythmDay> = () => ({})) {
   api.use(
     http.get("/api/rhythm-days/:date", ({ params }) => {
       const date = String(params.date);
-      return HttpResponse.json({
+      return HttpResponse.json<RhythmDay>({
         date,
         today,
         items: [walk],
         others: [meditate],
         ...day(date),
-      } satisfies RhythmDay);
+      });
     }),
   );
 }
@@ -84,13 +92,16 @@ test("marks and clears a Check on the selected date", async () => {
   let entry: RhythmDayItem["entry"] = null;
   serveDays(() => ({ items: [{ ...walk, entry }] }));
   api.use(
-    http.put("/api/rhythms/:id/entries/:date", async ({ params, request }) => {
-      expect(params.id).toBe(walk.id);
-      expect(params.date).toBe(yesterday);
-      expect(await request.json()).toEqual({ type: "check" });
-      entry = { date: yesterday, type: "check" };
-      return HttpResponse.json(entry);
-    }),
+    http.put<PutRhythmEntryData["path"], PutRhythmEntryData["body"]>(
+      "/api/rhythms/:id/entries/:date",
+      async ({ params, request }) => {
+        expect(params.id).toBe(walk.id);
+        expect(params.date).toBe(yesterday);
+        expect(await request.json()).toEqual({ type: "check" });
+        entry = { date: yesterday, type: "check" };
+        return HttpResponse.json<PutRhythmEntryResponse>(entry);
+      },
+    ),
     http.delete("/api/rhythms/:id/entries/:date", ({ params }) => {
       expect(params.date).toBe(yesterday);
       entry = null;
@@ -120,11 +131,11 @@ function serveEntries(item: RhythmDayItem) {
   let entry = item.entry;
   serveDays(() => ({ items: [{ ...item, entry }] }));
   api.use(
-    http.put<{ id: string; date: string }, RhythmEntryInput>(
+    http.put<PutRhythmEntryData["path"], PutRhythmEntryData["body"]>(
       "/api/rhythms/:id/entries/:date",
       async ({ params, request }) => {
         entry = { ...(await request.json()), date: String(params.date) };
-        return HttpResponse.json(entry);
+        return HttpResponse.json<PutRhythmEntryResponse>(entry);
       },
     ),
     http.delete("/api/rhythms/:id/entries/:date", () => {
@@ -161,8 +172,8 @@ test("steps a Counter in exact decimals, accepts a typed amount and deletes zero
   await waitFor(() => expect(input.value).toBe(""));
 });
 
-const low = { id: "0193b3a0-0000-7000-8000-000000000209", label: "Low" };
-const high = { id: "0193b3a0-0000-7000-8000-000000000210", label: "High" };
+const low: RhythmValue = { id: "0193b3a0-0000-7000-8000-000000000209", label: "Low" };
+const high: RhythmValue = { id: "0193b3a0-0000-7000-8000-000000000210", label: "High" };
 
 test("offers Scale levels in their configured order and clears the selected level", async () => {
   const saved = serveEntries({
@@ -185,8 +196,8 @@ test("offers Scale levels in their configured order and clears the selected leve
   await waitFor(() => expect(saved()).toBeNull());
 });
 
-const longTag = { ...low, label: "abcdefghijklmnopqrst" };
-const emoji = { ...high, label: "🧘🏽‍♀️" };
+const longTag: RhythmValue = { ...low, label: "abcdefghijklmnopqrst" };
+const emoji: RhythmValue = { ...high, label: "🧘🏽‍♀️" };
 
 test("edits each Tag count, preserving complete text and emoji labels on a narrow screen", async () => {
   const saved = serveEntries({
@@ -239,12 +250,12 @@ test("adds and removes a collapsed Rhythm Note independently of a Rhythm Entry",
   let note: RhythmDayItem["note"] = null;
   serveDays(() => ({ items: [{ ...walk, note }] }));
   api.use(
-    http.put<{ id: string; date: string }, RhythmNoteInput>(
+    http.put<PutRhythmNoteData["path"], PutRhythmNoteData["body"]>(
       "/api/rhythms/:id/notes/:date",
       async ({ params, request }) => {
         expect(params).toEqual({ id: walk.id, date: yesterday });
         note = { date: params.date, ...(await request.json()) };
-        return HttpResponse.json(note);
+        return HttpResponse.json<PutRhythmNoteResponse>(note);
       },
     ),
     http.delete("/api/rhythms/:id/notes/:date", () => {
