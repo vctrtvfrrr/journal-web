@@ -10,11 +10,11 @@ import {
   type RouterHistory,
   stringifySearchWith,
 } from "@tanstack/react-router";
-import { zOccurrenceStart, zUuidv7 } from "./api/generated/zod.gen";
+import { zCivilDate, zOccurrenceStart, zUuidv7 } from "./api/generated/zod.gen";
 import { isAgendaMonth } from "./lib/agenda-dates";
 import { hasSession } from "./lib/session";
 import { AgendaPage } from "./modules/agenda/page";
-import { Page as RhythmsDemo } from "./modules/demo/rhythms";
+import { Daily } from "./modules/rhythms/daily";
 import { EditRhythm } from "./modules/rhythms/manage-edit";
 import { NewRhythm } from "./modules/rhythms/manage-new";
 import { RhythmList } from "./modules/rhythms/manage";
@@ -102,13 +102,16 @@ const rhythmsRoute = createRoute({
   getParentRoute: () => homeRoute,
   path: "rhythms",
   staticData: { moduleId: "rhythms" },
+  validateSearch: (search: Record<string, unknown>): { date?: string } => ({
+    date: zCivilDate.safeParse(search.date).data,
+  }),
   component: RhythmsPage,
 });
 
 const rhythmsDailyRoute = createRoute({
   getParentRoute: () => rhythmsRoute,
   path: "/",
-  component: RhythmsDemo,
+  component: () => <Daily selectedDate={rhythmsRoute.useSearch().date} />,
 });
 
 const rhythmsManageRoute = createRoute({

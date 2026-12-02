@@ -29,6 +29,7 @@ export type StackSection = {
   content: ReactNode;
   defaultSize?: string;
   demo?: boolean;
+  OpenLink?: DashboardModule["OpenLink"];
   moduleHref?: `/${ModuleId}`;
   settingsHref?: ModuleSettingsHref;
   active?: boolean;
@@ -42,6 +43,7 @@ export function moduleSection(module: DashboardModule, activeModule?: ModuleId) 
   return {
     title: module.title,
     demo: module.demo,
+    OpenLink: module.OpenLink,
     moduleHref: `/${module.id}`,
     settingsHref: settingsHref(module),
     active: module.id === activeModule,
@@ -195,15 +197,19 @@ export function SectionHeader({
       </button>
       {section.demo && <DemoBadge />}
       {section.settingsHref && <SettingsLink to={section.settingsHref} title={section.title} />}
-      {section.moduleHref && (
-        <Link
-          to={section.moduleHref}
-          aria-label={`Open ${section.title}`}
-          aria-current={section.active ? "page" : undefined}
-          className="font-normal"
-        >
-          ↗
-        </Link>
+      {section.OpenLink ? (
+        <section.OpenLink active={section.active} />
+      ) : (
+        section.moduleHref && (
+          <Link
+            to={section.moduleHref}
+            aria-label={`Open ${section.title}`}
+            aria-current={section.active ? "page" : undefined}
+            className="font-normal"
+          >
+            ↗
+          </Link>
+        )
       )}
     </div>
   );

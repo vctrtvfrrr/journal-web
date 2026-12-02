@@ -192,7 +192,7 @@ test("shows the module sections in the side columns around tasks and notes", asy
   const right = within(screen.getByRole("complementary", { name: "Right sidebar" }));
   expect(right.getByRole("button", { name: /^Finance/i })).toBeDefined();
   expect(right.getByRole("button", { name: /^Rhythms/i })).toBeDefined();
-  expect(right.getAllByLabelText("Demo content")).toHaveLength(2);
+  expect(right.getAllByLabelText("Demo content")).toHaveLength(1);
   expect(await screen.findByText("Water the ferns")).toBeDefined();
 });
 

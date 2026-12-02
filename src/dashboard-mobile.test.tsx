@@ -43,7 +43,7 @@ test("the day summary on Tasks opens the Widgets tab with every widget in order"
     expect.stringMatching(/Finance/),
     expect.stringMatching(/Rhythms/),
   ]);
-  expect(screen.getAllByLabelText("Demo content")).toHaveLength(2);
+  expect(screen.getAllByLabelText("Demo content")).toHaveLength(1);
 });
 
 test("does not number the widgets on mobile", async () => {

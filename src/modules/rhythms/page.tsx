@@ -1,11 +1,10 @@
-import { Link, Outlet, useLocation } from "@tanstack/react-router";
+import { Link, Outlet } from "@tanstack/react-router";
 import { buttonVariants } from "../../components/ui/button";
 import { ModulePage } from "../module-page";
 
 export function RhythmsPage() {
-  const { pathname } = useLocation();
   return (
-    <ModulePage title="Rhythms" demo={pathname.replace(/\/$/, "") === "/rhythms"}>
+    <ModulePage title="Rhythms" demo={false}>
       <nav aria-label="Rhythms" className="flex flex-wrap gap-2">
         <Link
           to="/rhythms"

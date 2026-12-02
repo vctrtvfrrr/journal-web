@@ -9,10 +9,10 @@ beforeEach(() => {
   api.use(http.get("/api/devices/current", () => HttpResponse.json(device)));
 });
 
-test.each(["Finance", "Rhythms"])("opens the %s demo page at its own URL", async (title) => {
-  renderAppAt(`/${title.toLowerCase()}`);
+test("opens the Finance demo page at its own URL", async () => {
+  renderAppAt("/finance");
 
-  const page = await screen.findByRole("region", { name: title });
+  const page = await screen.findByRole("region", { name: "Finance" });
   expect(within(page).getByLabelText("Demo content")).toBeDefined();
 });
 

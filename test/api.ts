@@ -12,6 +12,7 @@ import type {
   Notebook,
   Problem,
   Project,
+  RhythmDay,
   Task,
   ValidationProblem,
   WeatherCity,
@@ -19,6 +20,7 @@ import type {
   WeatherHour,
   WeatherStay,
 } from "../src/api/generated";
+import { browserTimeZone, todayIn } from "../src/lib/agenda-dates";
 import { INBOX_ID } from "../src/lib/projects";
 import { currentMinute, periodEnd, periodStart } from "../src/lib/partial-date";
 
@@ -39,6 +41,14 @@ export const api = setupServer(
   http.get("/api/calendars", () => HttpResponse.json([] satisfies Calendar[])),
   http.get("/api/calendar/occurrences", () =>
     HttpResponse.json({ occurrences: [], incomplete: false } satisfies CalendarOccurrenceList),
+  ),
+  http.get("/api/rhythm-days/:date", ({ params }) =>
+    HttpResponse.json({
+      date: String(params.date),
+      today: todayIn(browserTimeZone()),
+      items: [],
+      others: [],
+    } satisfies RhythmDay),
   ),
   http.get("/api/weather/stays", () => HttpResponse.json([] satisfies WeatherStay[])),
   http.get("/api/weather/days/today", () => HttpResponse.json(aWeatherDay({}))),

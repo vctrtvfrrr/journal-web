@@ -19,6 +19,7 @@ import { useStoredState } from "../lib/stored-state";
 import { useSidebars } from "../lib/sidebars";
 import { useMediaQuery } from "../lib/use-media-query";
 import { AgendaEventOverlay } from "../modules/agenda/event-dialog";
+import { RhythmsWidgetDateProvider } from "../modules/rhythms/widget";
 import type { DashboardModule } from "../modules/registry";
 import { useActiveModule } from "../modules/use-active-module";
 
@@ -178,13 +179,15 @@ export function HomePage() {
     <RevealNoteProvider>
       <NotesSearchProvider>
         <TasksPanelProvider>
-          {desktop ? (
-            <PanelFocusProvider>
-              <DesktopHome />
-            </PanelFocusProvider>
-          ) : (
-            <MobileHome />
-          )}
+          <RhythmsWidgetDateProvider>
+            {desktop ? (
+              <PanelFocusProvider>
+                <DesktopHome />
+              </PanelFocusProvider>
+            ) : (
+              <MobileHome />
+            )}
+          </RhythmsWidgetDateProvider>
           <AgendaEventOverlay />
         </TasksPanelProvider>
       </NotesSearchProvider>
