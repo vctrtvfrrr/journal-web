@@ -14,6 +14,11 @@ import { zOccurrenceStart, zUuidv7 } from "./api/generated/zod.gen";
 import { isAgendaMonth } from "./lib/agenda-dates";
 import { hasSession } from "./lib/session";
 import { AgendaPage } from "./modules/agenda/page";
+import { Page as RhythmsDemo } from "./modules/demo/rhythms";
+import { EditRhythm } from "./modules/rhythms/manage-edit";
+import { NewRhythm } from "./modules/rhythms/manage-new";
+import { RhythmList } from "./modules/rhythms/manage";
+import { RhythmsPage } from "./modules/rhythms/page";
 import { MODULES, type ModuleId } from "./modules/registry";
 import { TIMELINE_SEARCH_KEYS } from "./lib/home-search";
 import { validateTimelineSearch } from "./lib/timeline-filters";
@@ -93,8 +98,42 @@ export const agendaEventRoute = createRoute({
   }),
 });
 
+const rhythmsRoute = createRoute({
+  getParentRoute: () => homeRoute,
+  path: "rhythms",
+  staticData: { moduleId: "rhythms" },
+  component: RhythmsPage,
+});
+
+const rhythmsDailyRoute = createRoute({
+  getParentRoute: () => rhythmsRoute,
+  path: "/",
+  component: RhythmsDemo,
+});
+
+const rhythmsManageRoute = createRoute({
+  getParentRoute: () => rhythmsRoute,
+  path: "manage",
+  staticData: { subpage: "Manage" },
+  component: RhythmList,
+});
+
+const rhythmNewRoute = createRoute({
+  getParentRoute: () => rhythmsRoute,
+  path: "manage/new",
+  component: NewRhythm,
+  staticData: { subpage: "Manage" },
+});
+
+const rhythmEditRoute = createRoute({
+  getParentRoute: () => rhythmsRoute,
+  path: "manage/$rhythmId",
+  component: EditRhythm,
+  staticData: { subpage: "Manage" },
+});
+
 const moduleRoutes = MODULES.flatMap(({ id, Page }) =>
-  id === "agenda"
+  id === "agenda" || id === "rhythms"
     ? []
     : [
         createRoute({
@@ -128,6 +167,12 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
         taskRoute,
         noteRoute,
         agendaRoute.addChildren([agendaEventRoute]),
+        rhythmsRoute.addChildren([
+          rhythmsDailyRoute,
+          rhythmsManageRoute,
+          rhythmNewRoute,
+          rhythmEditRoute,
+        ]),
         ...moduleRoutes,
         ...moduleSettingsRoutes,
       ]),
