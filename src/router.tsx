@@ -19,6 +19,7 @@ import { EditRhythm } from "./modules/rhythms/manage-edit";
 import { NewRhythm } from "./modules/rhythms/manage-new";
 import { RhythmList } from "./modules/rhythms/manage";
 import { RhythmsPage } from "./modules/rhythms/page";
+import { ReportDetailPage, ReportListPage, validateReportSearch } from "./modules/rhythms/reports";
 import { MODULES, type ModuleId } from "./modules/registry";
 import { TIMELINE_SEARCH_KEYS } from "./lib/home-search";
 import { validateTimelineSearch } from "./lib/timeline-filters";
@@ -135,6 +136,22 @@ const rhythmEditRoute = createRoute({
   staticData: { subpage: "Manage" },
 });
 
+const rhythmReportsRoute = createRoute({
+  getParentRoute: () => rhythmsRoute,
+  path: "reports",
+  validateSearch: validateReportSearch,
+  staticData: { subpage: "Reports" },
+  component: ReportListPage,
+});
+
+const rhythmReportRoute = createRoute({
+  getParentRoute: () => rhythmsRoute,
+  path: "reports/$rhythmId",
+  validateSearch: validateReportSearch,
+  staticData: { subpage: "Reports" },
+  component: ReportDetailPage,
+});
+
 const moduleRoutes = MODULES.flatMap(({ id, Page }) =>
   id === "agenda" || id === "rhythms"
     ? []
@@ -175,6 +192,8 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
           rhythmsManageRoute,
           rhythmNewRoute,
           rhythmEditRoute,
+          rhythmReportsRoute,
+          rhythmReportRoute,
         ]),
         ...moduleRoutes,
         ...moduleSettingsRoutes,

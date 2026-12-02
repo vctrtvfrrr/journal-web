@@ -21,6 +21,13 @@ export function RhythmsPage() {
         >
           Manage
         </Link>
+        <Link
+          to="/rhythms/reports"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+          activeProps={{ className: "border-accent text-accent-ink" }}
+        >
+          Reports
+        </Link>
       </nav>
       <Outlet />
     </ModulePage>

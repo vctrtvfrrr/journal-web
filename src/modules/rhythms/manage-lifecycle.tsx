@@ -20,6 +20,7 @@ import { Button } from "../../components/ui/button";
 import { Section } from "../section";
 import { formText, TextField } from "./manage-fields";
 import { refreshRhythms, SaveFeedback, useRhythmSave, validationMessage } from "./manage-save";
+import { rhythmReportQueryKey } from "./report-query";
 
 export function RhythmLifecycle({ rhythm, today }: { rhythm: Rhythm; today: string }) {
   const { id } = rhythm;
@@ -207,6 +208,7 @@ function DeleteRhythm({ rhythm }: { rhythm: Rhythm }) {
       await refreshRhythms(cache);
       await navigate({ to: "/rhythms/manage" });
       cache.removeQueries({ queryKey: getRhythmQueryKey({ path }) });
+      cache.removeQueries({ queryKey: rhythmReportQueryKey(rhythm.id) });
     },
   });
 

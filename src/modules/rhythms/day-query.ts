@@ -1,22 +1,21 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CivilDate, RhythmEntryInput, RhythmNoteInput } from "../../api/generated";
+import { getRhythmDayOptions } from "../../api/generated/@tanstack/react-query.gen";
 import {
   deleteRhythmEntry,
   deleteRhythmNote,
-  getRhythmDay,
   putRhythmEntry,
   putRhythmNote,
 } from "../../api/generated/sdk.gen";
 import { zPutRhythmEntryBody, zPutRhythmNoteBody } from "../../api/generated/zod.gen";
 import { browserTimeZone, todayIn } from "../../lib/agenda-dates";
+import { rhythmReportQueryKey } from "./report-query";
 
-const dayKey = ["rhythm-day"] as const;
+export const rhythmDayQueryKey = [{ _id: "getRhythmDay" }] as const;
 
 function useDayQuery(date: CivilDate, enabled = true) {
   return useQuery({
-    queryKey: [...dayKey, date],
-    queryFn: async ({ signal }) =>
-      (await getRhythmDay({ path: { date }, signal, throwOnError: true })).data,
+    ...getRhythmDayOptions({ path: { date } }),
     enabled,
     placeholderData: keepPreviousData,
     meta: { handledByRoute: true },
@@ -64,6 +63,11 @@ export function useDayWrite(date: CivilDate, id: string) {
         });
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: dayKey }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: rhythmDayQueryKey }),
+        queryClient.invalidateQueries({ queryKey: rhythmReportQueryKey(id) }),
+      ]);
+    },
   });
 }

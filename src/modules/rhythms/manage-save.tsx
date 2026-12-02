@@ -12,6 +12,8 @@ import {
 } from "../../api/generated/@tanstack/react-query.gen";
 import { Alert, AlertDescription } from "../../components/ui/alert";
 import { describeError } from "../../lib/problem";
+import { rhythmDayQueryKey } from "./day-query";
+import { rhythmReportQueryKey } from "./report-query";
 
 export async function refreshRhythms(cache: QueryClient, rhythm?: Rhythm) {
   if (rhythm) {
@@ -20,7 +22,8 @@ export async function refreshRhythms(cache: QueryClient, rhythm?: Rhythm) {
     cache.setQueryData(queryKey, rhythm);
   }
   void cache.invalidateQueries({ queryKey: listRhythmsQueryKey() });
-  void cache.invalidateQueries({ queryKey: [{ _id: "getRhythmDay" }] });
+  void cache.invalidateQueries({ queryKey: rhythmDayQueryKey });
+  void cache.invalidateQueries({ queryKey: rhythmReportQueryKey(rhythm?.id) });
 }
 
 export function useRhythmSave<TError, TVariables>(
